@@ -1,0 +1,6 @@
+streamlit
+google-genai
+edge-tts
+feedparser
+trafilatura
+ddgs

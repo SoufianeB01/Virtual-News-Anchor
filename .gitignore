@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Geheimen
+.env
+.streamlit/secrets.toml
+
+# Opgeslagen antwoorden van leerlingen (privacy, niet uploaden)
+meningen.jsonl
+
+# Gegenereerde bestanden van news_dh.py
+bulletin.mp3
+script.txt
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

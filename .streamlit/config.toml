@@ -1,0 +1,3 @@
+[server]
+# Serveert bestanden uit de map static/ op /app/static/ (nodig voor de avatar nieuws.glb)
+enableStaticServing = true
