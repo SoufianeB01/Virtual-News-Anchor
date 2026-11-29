@@ -1,0 +1,10 @@
+google-genai
+edge-tts
+feedparser
+trafilatura
+ddgs
+fastapi
+uvicorn
+python-dotenv
+cachetools
+lxml==6.1.3

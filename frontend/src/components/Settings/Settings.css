@@ -1,0 +1,38 @@
+.settings {
+    border-block: 1px solid var(--border);
+    padding: 18px 0;
+    margin: 26px 12px;
+}
+
+.settings h3 {
+    margin: 0 0 18px;
+}
+
+.settings label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.settings label .MuiSwitch-root {
+    margin-left: auto;
+}
+
+.settings .setting-select {
+    display: grid;
+    margin: 18px 0 0;
+    gap: 8px;
+}
+
+.settings select {
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: white;
+}
+
+.settings small {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+}

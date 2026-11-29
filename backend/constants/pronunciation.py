@@ -1,0 +1,28 @@
+UITSPRAAK = [
+    # (patroon, vervanging) zodat de stem tekens en afkortingen goed uitspreekt
+    (r"https?://\S+", ""),
+    (r"[*_#`>\[\]]", ""),
+    (r"€\s?(\d[\d.,]*)\s?(miljoen|miljard)?", r"\1 \2 euro"),
+    (r"\$\s?(\d[\d.,]*)\s?(miljoen|miljard)?", r"\1 \2 dollar"),
+    (r"(\d)\s?%", r"\1 procent"),
+    (r"(\d)\s?°C", r"\1 graden"),
+    (r"(\d)\s?km/u\b", r"\1 kilometer per uur"),
+    (r"(\d)\s?km\b", r"\1 kilometer"),
+    (r"(\d)\s?kg\b", r"\1 kilo"),
+    (r"\b(\d{4})\s?[-–]\s?(\d{4})\b", r"\1 tot \2"),
+    (r"\bt/m\b", "tot en met"),
+    (r"\bbijv\.", "bijvoorbeeld"),
+    (r"\bbv\.", "bijvoorbeeld"),
+    (r"\bo\.a\.", "onder andere"),
+    (r"\bd\.w\.z\.", "dat wil zeggen"),
+    (r"\bca\.", "ongeveer"),
+    (r"\bnr\.", "nummer"),
+    (r"\bmln\.?", "miljoen"),
+    (r"\bmld\.?", "miljard"),
+    (r"\s*[–—]\s*", ", "),
+    (r"\s*[()]\s*", ", "),
+    (r"\s+", " "),
+    (r"\s+([,.!?])", r"\1"),
+    (r",\s*,", ","),
+]
+

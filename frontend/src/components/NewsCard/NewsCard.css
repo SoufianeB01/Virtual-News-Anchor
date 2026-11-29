@@ -1,0 +1,35 @@
+.news-card {
+    display: grid;
+    gap: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px;
+    text-decoration: none;
+    color: var(--text);
+    background: white;
+}
+
+.news-card:hover {
+    border-color: var(--primary);
+}
+
+.news-card h2 {
+    font-size: 19px;
+}
+
+.news-card small {
+    color: var(--muted);
+}
+
+.news-card p {
+    line-height: 1.4;
+}
+
+.news-card img {
+    width: 100%;
+    border-radius: 12px;
+}
+
+.news-card { align-content: start; grid-template-rows: auto; }
+.news-card img { height: 140px; object-fit: cover; }
+.news-card small { align-self: end; }
