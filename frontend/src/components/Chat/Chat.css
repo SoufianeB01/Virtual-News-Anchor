@@ -1,0 +1,11 @@
+.chat {
+    flex: 1;
+    min-height: 200px;
+    overflow: auto;
+    padding: 4px;
+}
+
+.chat-status {
+    color: var(--muted);
+    padding: 10px;
+}

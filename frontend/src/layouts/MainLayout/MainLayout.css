@@ -1,0 +1,25 @@
+.main-layout {
+    display: flex;
+    min-height: 100dvh;
+}
+
+.main-layout main {
+    flex: 1;
+    min-width: 0;
+    padding: 24px;
+    max-width: 1800px;
+}
+
+@media (max-width:760px) {
+    .main-layout main {
+        padding: 14px;
+    }
+}
+
+.main-layout { height: 100dvh; min-height: 0; overflow: hidden; }
+.main-layout main { min-height: 0; overflow: auto; }
+.main-layout .article-main { display: flex; flex-direction: column; overflow: hidden; }
+.main-layout .sidebar { min-height: 0; overflow-y: auto; }
+@media (max-width: 760px) {
+    .main-layout .article-main { overflow-y: auto; }
+}
