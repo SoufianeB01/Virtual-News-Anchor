@@ -18,7 +18,7 @@ class StartRequest(VoiceSettings):
     tekst: str | None = Field(default=None, max_length=MAX_ARTIKEL)
     titel: str = ""
     stem_aan: bool = True
-    zoeken: bool = False
+    zoeken: bool = True
 class ChatRequest(VoiceSettings):
     session_id: str
     message: str = Field(max_length=MAX_INVOER)

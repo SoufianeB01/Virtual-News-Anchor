@@ -1,4 +1,4 @@
-import re
+import json
 import time
 from functools import lru_cache
 from google import genai
@@ -15,11 +15,29 @@ def get_client():
     )
 
 
-def vraag_llm(opdracht):
+GEEN_ANTWOORD = "Daar kan ik geen antwoord op geven. Probeer het anders te vragen."
+
+ARTIKEL_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "citaat": {"type": "STRING"},
+        "bron": {"type": "STRING", "enum": ["artikel", "geen_feiten", "internet"]},
+        "antwoord": {"type": "STRING"},
+        "zoekopdracht": {"type": "STRING"},
+    },
+    "required": ["citaat", "bron", "antwoord", "zoekopdracht"],
+    "propertyOrdering": ["citaat", "bron", "antwoord", "zoekopdracht"],
+}
+
+
+def vraag_llm(opdracht, schema=None):
     """Stuurt een opdracht naar Gemini met opnieuw proberen en reservemodellen.
-    Geeft (tekst, bronnen) terug. Zoeken gaat via vraag_met_zoeken()."""
+    Geeft (tekst, bronnen) terug. Met schema is de tekst JSON."""
     client = get_client()
     config = types.GenerateContentConfig(system_instruction=SYSTEEM, safety_settings=VEILIGHEID)
+    if schema:
+        config.response_mime_type = "application/json"
+        config.response_schema = schema
     laatste_fout = None
     for model in MODELLEN:
         for poging in range(1, 3):
@@ -29,7 +47,7 @@ def vraag_llm(opdracht):
                 )
                 tekst = (antwoord.text or "").strip()
                 if not tekst:
-                    tekst = "Daar kan ik geen antwoord op geven. Probeer het anders te vragen."
+                    tekst = GEEN_ANTWOORD
                 return tekst, []
             except Exception as e:
                 laatste_fout = e
@@ -50,30 +68,43 @@ def vraag_llm(opdracht):
     raise laatste_fout
 
 
-def vraag_met_zoeken(basis, vraag):
-    """Eerst antwoorden met het artikel. Staat het er niet in, dan zoeken op internet
-    en de gevonden resultaten aan Gemini meegeven."""
+def antwoord_uit_artikel(basis, vraag):
+    """Stap 1: alleen het artikel en het gesprek, zonder internet.
+    Geeft (antwoord, zoekopdracht) terug. Is zoekopdracht leeg, dan is het antwoord klaar."""
     tekst, _ = vraag_llm(
         f"{basis}\n\nNieuwe vraag van de jongere: {vraag}\n\n"
-        "Belangrijk: jij kunt op internet laten zoeken. Kies precies één van deze twee:\n"
-        "1. Staat het antwoord in het artikel of in het gesprek? Beantwoord de vraag dan kort.\n"
-        "2. Staat het antwoord er NIET in? Zeg dan niet dat je het niet weet, maar schrijf alleen één regel: "
-        "ZOEKEN: <korte zoekopdracht voor internet, met namen en plaatsen uit het artikel>"
+        "Zoek eerst goed in het hele artikel en het gesprek. Gebruik geen eigen kennis voor feiten.\n"
+        "Vul in:\n"
+        "- citaat: het stukje uit het artikel of gesprek met het antwoord, of leeg als het er niet in staat.\n"
+        "- bron: 'artikel' als het antwoord in het artikel of gesprek staat, ook als het met andere woorden is. "
+        "'geen_feiten' als er geen feit nodig is, zoals bij een groet of bedankje. "
+        "'internet' alleen als het antwoord echt niet in het artikel of gesprek staat.\n"
+        "- antwoord: het korte antwoord bij 'artikel' of 'geen_feiten', leeg bij 'internet'.\n"
+        "- zoekopdracht: alleen bij 'internet' een korte zoekopdracht, met nodige namen en plaatsen uit het artikel "
+        "en zonder persoonlijke gegevens van de jongere. Anders leeg.",
+        schema=ARTIKEL_SCHEMA,
     )
-    marker = re.search(r"ZOEKEN\s*:\s*(.+)", tekst, re.IGNORECASE)
-    if not marker:
-        return tekst, []
+    try:
+        data = json.loads(tekst)
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return GEEN_ANTWOORD, ""
+    if data.get("bron") == "internet":
+        return "", (data.get("zoekopdracht") or "").strip() or vraag
+    return (data.get("antwoord") or "").strip() or GEEN_ANTWOORD, ""
 
-    zoekopdracht = marker.group(1).strip().strip('"<>') or vraag
+
+def antwoord_van_internet(basis, vraag, zoekopdracht):
+    """Stap 2: pas als stap 1 niets vond. Geeft (tekst, bronnen) terug."""
     resultaten = zoek_web(zoekopdracht)
     if not resultaten:
-        # Zoeken mislukt: antwoord uitsluitend op basis van het artikel.
-        tekst, _ = vraag_llm(
+        # Zoeken mislukt: eerlijk zeggen dat we het niet weten.
+        return vraag_llm(
             f"{basis}\n\nNieuwe vraag van de jongere: {vraag}\n\n"
             "Het antwoord staat niet in het artikel en zoeken op internet lukte niet. "
             "Zeg dat eerlijk en kort."
         )
-        return tekst, []
 
     gevonden = "\n\n".join(
         f"Bron {i}: {titel} ({url})\n{inhoud}" for i, (titel, url, inhoud) in enumerate(resultaten, 1)
@@ -86,16 +117,17 @@ def vraag_met_zoeken(basis, vraag):
         "maar van internet komt. Staat het antwoord ook niet in de zoekresultaten, zeg dan eerlijk dat "
         "je het niet weet. Houd het kort."
     )
-    bronnen = [(titel or url, url) for titel, url, _ in resultaten[:3]]
-    return tekst, bronnen
+    return tekst, [(titel or url, url) for titel, url, _ in resultaten[:3]]
 
 
-def veilig_llm(opdracht, zoeken=False, vraag=None):
+def veilig(functie, *args):
+    """Voert een Gemini-functie uit en geeft None terug bij een fout."""
     try:
-        if zoeken and vraag:
-            return vraag_met_zoeken(opdracht, vraag)
-        return vraag_llm(opdracht)
+        return functie(*args)
     except Exception as e:
-        print("Gemini gaf een fout.")
+        print(f"Gemini gaf een fout: {type(e).__name__}")
         return None
 
+
+def veilig_llm(opdracht):
+    return veilig(vraag_llm, opdracht)
