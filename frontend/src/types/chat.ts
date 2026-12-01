@@ -8,7 +8,7 @@ export interface Message {
         number
     ][];
     spraak_id: number;
-    bronnen?: unknown[];
+    bronnen?: [titel: string, url: string][];
 }
 export interface Session {
     session_id: string;

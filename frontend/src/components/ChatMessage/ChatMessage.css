@@ -42,3 +42,6 @@
 .user-message .message-bubble {
     max-width: 80%;
 }
+
+.message-sources { font-size: 0.8rem; overflow-wrap: anywhere; }
+.message-sources a { display: block; }

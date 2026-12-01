@@ -15,6 +15,10 @@ export default function ChatMessage({ message }: {
             <p>
                 {message.tekst}
             </p>
+            {!!message.bronnen?.length && <p className="message-sources">
+                Bronnen:
+                {message.bronnen.filter(([, url]) => /^https?:\/\//.test(url)).map(([titel, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{titel}</a>)}
+            </p>}
             {message.audio && <AudioPlayer audio={message.audio} />}
         </div>
     </div>;

@@ -147,13 +147,41 @@ De React-frontend is gekoppeld aan de backend en TalkingHead. De gebruiker kan n
 
 De oorspronkelijke synchrone functies draaien via worker threads; `_tts` blijft async.
 
-Eigen links en geplakte teksten zijn voorlopig niet beschikbaar via de frontend. De logica voor internetzoeken is behouden in de backend.
+Eigen links en geplakte teksten zijn voorlopig niet beschikbaar via de frontend. Vragen worden eerst met het artikel beantwoord; alleen als het antwoord daar niet in staat, zoekt de backend op internet (Google, met Yahoo en Bing als reserve).
 
 Opslag van antwoorden staat uit totdat privacy is beoordeeld. Sessies staan tijdelijk in het geheugen.
 
 Het ophalen van nieuws, starten van een gesprek, versturen van chatberichten en genereren van audio zijn getest. De overige functionaliteit moet nog verder worden getest.
 
 Het project is nog niet geschikt voor publieke deployment.
+
+## Wijzigingen 1 december 2026 (`fixes-1-12`)
+
+De branch `fixes-1-12` voegt drie losse branches samen. Die branches zijn daarna verwijderd; hun commits staan in de geschiedenis van deze branch.
+
+### `fix-zoeken`: eerst het artikel, dan internet
+
+- Zoeken staat weer aan. Een vraag wordt eerst alleen met het artikel en het gesprek beantwoord.
+- Staat het antwoord daar niet in en is de vraag veilig, dan zoekt de backend op internet. De code bewaakt deze volgorde in `chat_service.py` en `gemini_service.py`.
+- Er wordt gezocht via `ddgs` met Google, en Yahoo en Bing als reserve. Hier is geen extra API-key voor nodig. Het is een onofficiële methode, dus zoeken kan soms uitvallen; Sam zegt dan dat het niet lukte.
+- De server haalt alleen volledige pagina's op van een vaste lijst sites (`VEILIGE_SITES` in `search_service.py`). Van andere sites wordt alleen het fragment van de zoekmachine gebruikt.
+- De bronnen staan als links onder het antwoord.
+
+### `fix-stem`: stem op netwerken met een eigen certificaat
+
+- Edge TTS gaf op sommige netwerken een certificaatfout, waardoor er alleen tekst was.
+- De backend gebruikt nu via `truststore` de certificaten van het besturingssysteem. De certificaatcontrole blijft aan.
+- Er is een nieuw pakket, dus draai opnieuw `python -m pip install -r requirements.txt`. Anders start de backend niet. Geeft pip zelf een certificaatfout, zet dan `--use-feature=truststore` achter `pip install`.
+
+### `achtergrond-sam`: achtergrond achter de avatar
+
+- Achter Sam staat nu een nieuwsstudio: `frontend/public/images/achtergrond.png`, ingesteld bij `.avatar-panel` in `DigitalHuman.css`.
+
+### Nog te doen
+
+- De lipsync en het spel zijn met deze wijzigingen nog niet getest.
+- `npm run lint` geeft twee bestaande meldingen in `ArticlePage.tsx`. De build slaagt wel.
+- De achtergrond is 1,9 MB en kan kleiner worden gemaakt.
 
 ## Let op
 
