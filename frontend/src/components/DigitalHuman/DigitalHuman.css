@@ -4,7 +4,7 @@
 
 .avatar-panel {
     position: relative;
-    background: #dddde5;
+    background: #dddde5 url('/images/achtergrond.png') center / cover no-repeat;
     border-radius: var(--radius);
     overflow: hidden;
     height: clamp(380px,68vh,720px);
