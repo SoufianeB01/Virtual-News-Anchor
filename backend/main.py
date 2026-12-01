@@ -1,3 +1,8 @@
+# Gebruik de certificaten van het besturingssysteem. Anders faalt Edge TTS (de stem) op netwerken
+# met een eigen certificaat. Dit moet voor de andere imports: edge-tts maakt zijn SSL-context bij het importeren.
+import truststore
+truststore.inject_into_ssl()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers import news, chat, interactions
