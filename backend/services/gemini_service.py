@@ -21,12 +21,13 @@ ARTIKEL_SCHEMA = {
     "type": "OBJECT",
     "properties": {
         "citaat": {"type": "STRING"},
+        "volledig": {"type": "BOOLEAN"},
         "bron": {"type": "STRING", "enum": ["artikel", "geen_feiten", "internet"]},
         "antwoord": {"type": "STRING"},
         "zoekopdracht": {"type": "STRING"},
     },
-    "required": ["citaat", "bron", "antwoord", "zoekopdracht"],
-    "propertyOrdering": ["citaat", "bron", "antwoord", "zoekopdracht"],
+    "required": ["citaat", "volledig", "bron", "antwoord", "zoekopdracht"],
+    "propertyOrdering": ["citaat", "volledig", "bron", "antwoord", "zoekopdracht"],
 }
 
 
@@ -76,9 +77,13 @@ def antwoord_uit_artikel(basis, vraag):
         "Zoek eerst goed in het hele artikel en het gesprek. Gebruik geen eigen kennis voor feiten.\n"
         "Vul in:\n"
         "- citaat: het stukje uit het artikel of gesprek met het antwoord, of leeg als het er niet in staat.\n"
-        "- bron: 'artikel' als het antwoord in het artikel of gesprek staat, ook als het met andere woorden is. "
+        "- volledig: true als je met het artikel de vraag echt kunt beantwoorden, ook als het antwoord kort is, niet "
+        "elk detail noemt (bijvoorbeeld een paar van de makers) of verspreid staat. "
+        "False als het artikel alleen over het onderwerp gaat en je zou moeten zeggen dat het gevraagde er niet in staat. "
+        "Een eerder antwoord dat iets niet in het artikel staat, telt niet als antwoord.\n"
+        "- bron: 'artikel' als volledig true is, ook als het er met andere woorden staat. "
         "'geen_feiten' als er geen feit nodig is, zoals bij een groet of bedankje. "
-        "'internet' alleen als het antwoord echt niet in het artikel of gesprek staat.\n"
+        "'internet' als volledig false is en er wel een feit nodig is.\n"
         "- antwoord: het korte antwoord bij 'artikel' of 'geen_feiten', leeg bij 'internet'.\n"
         "- zoekopdracht: alleen bij 'internet' een korte zoekopdracht, met nodige namen en plaatsen uit het artikel "
         "en zonder persoonlijke gegevens van de jongere. Anders leeg.",
@@ -90,7 +95,8 @@ def antwoord_uit_artikel(basis, vraag):
         data = None
     if not isinstance(data, dict):
         return GEEN_ANTWOORD, ""
-    if data.get("bron") == "internet":
+    # De code beslist: dekt het artikel de vraag niet, dan altijd zoeken (behalve bij een groet of bedankje).
+    if data.get("bron") == "internet" or (data.get("bron") == "artikel" and not data.get("volledig")):
         return "", (data.get("zoekopdracht") or "").strip() or vraag
     return (data.get("antwoord") or "").strip() or GEEN_ANTWOORD, ""
 

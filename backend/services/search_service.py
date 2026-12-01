@@ -4,8 +4,8 @@ import urllib.request
 from ddgs import DDGS
 import trafilatura
 
-# Google eerst, Bing als reserve.
-ZOEKMACHINES = ["google", "bing"]
+# Google eerst, Yahoo en Bing als reserve. De zoekmachines weigeren soms even, daarom daarna nog één ronde.
+ZOEKMACHINES = ["google", "yahoo", "bing", "google", "yahoo"]
 
 # Alleen van deze sites halen we de hele pagina op. Van andere resultaten gebruiken we het korte
 # stukje tekst van de zoekmachine. Zo kan de server nooit naar een willekeurig (intern) adres gaan.
