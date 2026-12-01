@@ -147,7 +147,7 @@ De React-frontend is gekoppeld aan de backend en TalkingHead. De gebruiker kan n
 
 De oorspronkelijke synchrone functies draaien via worker threads; `_tts` blijft async.
 
-Eigen links en geplakte teksten zijn voorlopig niet beschikbaar via de frontend. De logica voor internetzoeken is behouden in de backend.
+Eigen links en geplakte teksten zijn voorlopig niet beschikbaar via de frontend. Vragen worden eerst met het artikel beantwoord; alleen als het antwoord daar niet in staat, zoekt de backend op internet (Google, met Yahoo en Bing als reserve).
 
 Opslag van antwoorden staat uit totdat privacy is beoordeeld. Sessies staan tijdelijk in het geheugen.
 

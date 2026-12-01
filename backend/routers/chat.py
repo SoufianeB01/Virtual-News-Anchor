@@ -54,8 +54,7 @@ async def start_chat(request: StartRequest):
     try:
         init()
         sessions[sid].stem_aan = request.stem_aan
-        # Webzoekfunctie voorlopig niet publiek beschikbaar (URL-beveiliging).
-        sessions[sid].zoeken = False
+        sessions[sid].zoeken = request.zoeken
     finally:
         current.reset(token)
     try:

@@ -2,7 +2,7 @@ import time
 from config import MIN_ARTIKEL, MAX_ARTIKEL
 from services.session import S
 from services.speech_service import maak_audio
-from services.gemini_service import veilig_llm
+from services.gemini_service import antwoord_uit_artikel, antwoord_van_internet, veilig, veilig_llm
 from services.safety_service import controleer_en_antwoord
 
 def voeg_toe(rol, tekst, bronnen=None, verborgen=False):
@@ -57,14 +57,22 @@ def verwerk_bericht(vraag):
     basis = f"Artikel:\n{S.artikel}\n\nGesprek tot nu toe:\n{gesprek_tekst()}"
     def maak_antwoord():
         if S.zoeken:
-            return veilig_llm(basis, zoeken=True, vraag=vraag)
+            return veilig(antwoord_uit_artikel, basis, vraag)
         return veilig_llm(f"{basis}\n\nNieuwe vraag van de jongere: {vraag}\n\n"
             "Beantwoord de vraag alleen met het artikel. Staat het er niet in, zeg dan dat je "
             "het niet weet. Houd het kort.")
     categorie, melding, resultaat = controleer_en_antwoord(vraag, "vraag", maak_antwoord)
     if categorie != "ok":
         afwijzen(vraag, categorie, melding)
-    elif resultaat:
+        return
+    if S.zoeken and resultaat:
+        # Eerst het artikel. Pas als het daar niet in staat én de vraag veilig is, het internet op.
+        antwoord, zoekopdracht = resultaat
+        if zoekopdracht:
+            resultaat = veilig(antwoord_van_internet, basis, vraag, zoekopdracht)
+        else:
+            resultaat = (antwoord, [])
+    if resultaat:
         voeg_toe("user", vraag)
         voeg_toe("assistant", resultaat[0], resultaat[1])
         S.aantal_vragen += 1
