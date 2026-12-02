@@ -1,3 +1,4 @@
+import type { NewsArticle } from './news';
 export interface Message {
     rol: 'assistant' | 'user';
     tekst: string;
@@ -8,6 +9,7 @@ export interface Message {
         number
     ][];
     spraak_id: number;
+    audio_bezig?: boolean;
     bronnen?: [titel: string, url: string][];
 }
 export interface Session {
@@ -17,6 +19,7 @@ export interface Session {
     bron: string;
     berichten: Message[];
     suggestie?: string | null;
+    volgend_artikel?: NewsArticle | null;
     vraag?: {
         soort: string;
         vraag?: string;

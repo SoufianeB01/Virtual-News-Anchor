@@ -1,4 +1,5 @@
 import random
+import re
 import json
 from google.genai import types
 from config import AANTAL_RONDES, MODELLEN
@@ -10,6 +11,7 @@ from services.session import S
 from services.gemini_service import get_client, veilig_llm
 from services.safety_service import anoniem, controleer_en_antwoord
 from services.chat_service import voeg_toe, afwijzen
+from services.news_service import haal_nieuws
 
 def lees_uitdagingen(data):
     """Zet het antwoord van Gemini om in een lijst vragen. Slechte vragen vallen af."""
@@ -95,6 +97,14 @@ def noteer(u, antwoord, goed=None, toelichting=""):
                      "goed": goed, "toelichting": anoniem(toelichting)})
 
 
+def kies_volgend_artikel():
+    """Kiest een ander artikel uit de feed om daarna te lezen, of None als dat niet lukt."""
+    andere = [a for a in haal_nieuws() if a["link"] != S.bron]
+    # Liever geen dagoverzicht (Wekdienst) of liveblog, want dat is geen los nieuwsartikel.
+    gewoon = [a for a in andere if not re.search(r"^wekdienst|liveblog", a["titel"], re.IGNORECASE)]
+    return random.choice(gewoon or andere) if andere else None
+
+
 def volgende(reactie):
     """Reageert op het antwoord en stelt in hetzelfde bericht de volgende vraag,
     zodat de avatar alles in één keer uitspreekt."""
@@ -105,8 +115,11 @@ def volgende(reactie):
     else:
         score = score_tekst()
         uitslag = f"Je had er {score.replace('/', ' van de ')} goed. " if score else ""
+        S.volgend = kies_volgend_artikel()
+        tip = (f"Zin in meer? Lees dan eens het artikel: {S.volgend['titel']}. Klik hieronder op de knop."
+               if S.volgend else "Kies gerust nog een artikel op de nieuwspagina.")
         voeg_toe("assistant", f"{reactie} Dat was de laatste vraag! {uitslag}"
-                              "Bedankt dat je meedeed en je mening met me deelde. Tot de volgende keer.")
+                              f"Bedankt dat je meedeed en je mening met me deelde. {tip}")
         # Opslag uitgeschakeld totdat privacy is beoordeeld.
         S.fase = "klaar"
 

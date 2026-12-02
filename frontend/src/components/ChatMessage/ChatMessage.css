@@ -45,3 +45,5 @@
 
 .message-sources { font-size: 0.8rem; overflow-wrap: anywhere; }
 .message-sources a { display: block; }
+
+.audio-status { font-size: 0.8rem; opacity: 0.7; margin: 4px 0 0; }

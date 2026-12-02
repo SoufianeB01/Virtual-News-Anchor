@@ -2,6 +2,7 @@ import asyncio
 import re
 import time
 import edge_tts
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from config import STEMMEN, TEMPO
 from constants.pronunciation import UITSPRAAK
@@ -51,3 +52,15 @@ def maak_audio(tekst):
         print("De stem maken lukte niet, je ziet alleen tekst.")
         return None, []
 
+
+# De stem van Microsoft is soms net zo traag als het voorlezen zelf. Daarom maken we de stem op de
+# achtergrond, zodat de tekst meteen in beeld staat. Hooguit twee tegelijk: bij meer verzoeken
+# tegelijk weigert de dienst soms (rate limiting).
+_stemmen_maker = ThreadPoolExecutor(max_workers=2, thread_name_prefix="stem")
+
+
+def start_audio(tekst):
+    """Start de stem op de achtergrond. Geeft een Future met (audio, woorden) terug, of None als de stem uit staat."""
+    if not S.stem_aan:
+        return None
+    return _stemmen_maker.submit(tts_audio, spreektekst(tekst), STEMMEN[S.stem], TEMPO[S.tempo])
