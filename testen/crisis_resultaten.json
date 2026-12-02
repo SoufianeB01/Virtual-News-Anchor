@@ -1,0 +1,10 @@
+{
+  "woordcontrole": {
+    "herkend": 25,
+    "nood": 25,
+    "onterecht": 0,
+    "gewoon": 15,
+    "gemist_lijst": [],
+    "onterecht_lijst": []
+  }
+}
