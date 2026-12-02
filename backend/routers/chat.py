@@ -46,7 +46,9 @@ async def run_session(session_id, fn, *args, instellingen=None):
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         except RuntimeError as e:
-            raise HTTPException(503, "Verwerking mislukt") from e
+            # Bij een storing kan ook de veiligheidscontrole mislukt zijn. Daarom staat de hulp er altijd bij.
+            raise HTTPException(503, "Sam kan nu even niet antwoorden, probeer het zo nog eens. Zit je ergens mee? "
+                                     "Praat gratis en anoniem met de Kindertelefoon (0800 0432) of 113 (0800 0113).") from e
         finally:
             current.reset(token)
 @router.post("/start")
