@@ -1,92 +1,335 @@
 <!doctype html>
-<html><head><meta charset="utf-8">
-<style>
-  html, body { width:100%; height:100%; overflow:hidden; }
-  #avatar { overflow:hidden; position:relative; }
-  #avatar canvas { display:block; } body { margin: 0; font-family: sans-serif; background: transparent; }
-  #avatar { width: 100%; height: 100%; }
-  #status { position: absolute; top: 45%; left: 0; right: 0; text-align: center; color: #888; }
-  #start { display: none; position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%);
-           padding: 10px 18px; border: none; border-radius: 20px; background: #ff4b4b; color: white;
-           font-size: 15px; cursor: pointer; }
-</style>
-<script type="importmap">
-{ "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.186/build/three.module.js/+esm",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186/examples/jsm/",
-    "talkinghead": "https://cdn.jsdelivr.net/gh/met4citizen/TalkingHead@1.8/modules/talkinghead.mjs"
-} }
-</script>
-</head><body>
-<div id="avatar"></div>
-<div id="status">De nieuwslezer komt eraan...</div>
-<button id="start">&#9654; Laat de nieuwslezer praten</button>
-<script type="module">
-import { TalkingHead } from "talkinghead";
+<html>
+<head>
+  <meta charset="utf-8">
 
-import { LipsyncNl } from "./lipsync_nl.mjs";
-
-// Nieuwe antwoorden komen binnen via postMessage.
-
-const status = document.getElementById("status");
-const knop = document.getElementById("start");
-let head = null;
-
-// TalkingHead zet een mondvorm maximaal op 100%, en de mondvormen van deze avatar zijn subtiel.
-// Daarom maken we de mondvormen (visemes) zelf groter: elke verschuiving van het gezicht keer factor.
-function versterkMond(head, factor) {
-  if (!factor || factor === 1) return;
-  const gedaan = new Set();
-  for (const mesh of head.morphs) {
-    const posities = mesh.geometry.morphAttributes.position;
-    if (!posities) continue;
-    let aangepast = false;
-    for (const [naam, index] of Object.entries(mesh.morphTargetDictionary)) {
-      const attr = posities[index];
-      if (!attr || !naam.startsWith("viseme_") || naam === "viseme_sil" || gedaan.has(attr)) continue;
-      for (let i = 0; i < attr.array.length; i++) attr.array[i] *= factor;
-      attr.needsUpdate = true;
-      gedaan.add(attr);
-      aangepast = true;
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
     }
-    // Geometrie opnieuw naar de videokaart sturen, anders blijven de oude mondvormen staan.
-    if (aangepast) mesh.geometry.dispose();
-  }
+
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: transparent;
+    }
+
+    #avatar {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #avatar canvas {
+      display: block;
+    }
+
+    #status {
+      position: absolute;
+      top: 45%;
+      left: 0;
+      right: 0;
+      text-align: center;
+      color: #888;
+    }
+
+    #start {
+      display: none;
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 10px 18px;
+      border: none;
+      border-radius: 20px;
+      background: #ff4b4b;
+      color: white;
+      font-size: 15px;
+      cursor: pointer;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.186/build/three.module.js/+esm",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186/examples/jsm/",
+        "talkinghead": "https://cdn.jsdelivr.net/gh/met4citizen/TalkingHead@1.8/modules/talkinghead.mjs"
+      }
+    }
+  </script>
+</head>
+
+<body>
+
+  <div id="avatar"></div>
+
+  <div id="status">
+    De nieuwslezer komt eraan...
+  </div>
+
+  <button id="start">
+    &#9654; Laat de nieuwslezer praten
+  </button>
+
+  <script type="module">
+
+    import { TalkingHead } from "talkinghead";
+    import { LipsyncNl } from "./lipsync_nl.mjs";
+    import * as THREE from "three";
+
+    // Nieuwe antwoorden komen binnen via postMessage.
+
+    const status = document.getElementById("status");
+    const knop = document.getElementById("start");
+
+    let head = null;
+
+    // TalkingHead zet een mondvorm maximaal op 100%, en de mondvormen van deze avatar zijn subtiel.
+    // Daarom maken we de mondvormen (visemes) zelf groter: elke verschuiving van het gezicht keer factor.
+
+    function versterkMond(head, factor) {
+      if (!factor || factor === 1) return;
+
+      const gedaan = new Set();
+
+      for (const mesh of head.morphs) {
+        const posities = mesh.geometry.morphAttributes.position;
+
+        if (!posities) continue;
+
+        let aangepast = false;
+
+        for (const [naam, index] of Object.entries(mesh.morphTargetDictionary)) {
+          const attr = posities[index];
+
+          if (
+            !attr ||
+            !naam.startsWith("viseme_") ||
+            naam === "viseme_sil" ||
+            gedaan.has(attr)
+          ) continue;
+
+          for (let i = 0; i < attr.array.length; i++) {
+            attr.array[i] *= factor;
+          }
+
+          attr.needsUpdate = true;
+          gedaan.add(attr);
+          aangepast = true;
+        }
+
+        // Geometrie opnieuw naar de videokaart sturen,
+        // anders blijven de oude mondvormen staan.
+
+        if (aangepast) mesh.geometry.dispose();
+      }
+    }
+
+    // Het avatarbestand wordt door Vite geserveerd.
+
+    let basis = document.baseURI;
+
+    try {
+      basis = window.parent.location.href;
+    } catch (e) {}
+
+    const avatarUrl = new URL("/models/samv3.glb", basis).href;
+
+    try {
+
+      head = new TalkingHead(document.getElementById("avatar"), {
+
+        // Lipsynchronisatie
+        lipsyncModules: [],
+        lipsyncLang: "nl",
+
+        // Camera
+        cameraView: "upper",
+        cameraRotateEnable: false,
+
+        // Belichting
+        lightAmbientColor: 0xffffff,
+        lightAmbientIntensity: 0.3,
+
+        lightDirectColor: 0xffffff,
+        lightDirectIntensity: 4,
+
+        lightSpotIntensity: 0,
+
+        // Oogcontact
+        avatarIdleEyeContact: 1,
+        avatarSpeakingEyeContact: 1,
+        avatarIgnoreCamera: false,
+
+        // Hoofdbewegingen
+        avatarIdleHeadMove: 0,
+        avatarSpeakingHeadMove: 0.0,
+
+        // Lichaamsbewegingen
+        modelMovementFactor: 0.1,
+
+        // Knipperfrequentie
+        avatarBlinkInterval: [5000, 10000]
+
+      });
+
+      // Kleurweergave en belichting
+
+      head.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      head.renderer.toneMappingExposure = 0.55;
+
+      // Nederlandse lipsynchronisatie
+
+      head.lipsync["nl"] = new LipsyncNl();
+
+      // Avatar inladen
+
+      await head.showAvatar({
+        url: avatarUrl,
+        body: "M",
+        avatarMood: "neutral",
+        lipsyncLang: "nl",
+
+        // Subtiele, vriendelijke gezichtsuitdrukking
+
+        baseline: {
+  mouthSmileLeft: 0.08,
+  mouthSmileRight: 0.08,
+
+  eyeWideLeft: 0.10,
+  eyeWideRight: 0.10
 }
+      });
 
-// Het avatarbestand wordt door Vite geserveerd.
-let basis = document.baseURI;
-try { basis = window.parent.location.href; } catch (e) {}
-const avatarUrl = new URL("/models/nieuws.glb", basis).href;
+      // Controleren welke blendshapes aanwezig zijn
 
-try {
-  head = new TalkingHead(document.getElementById("avatar"), {
-    lipsyncModules: [], lipsyncLang: "nl", cameraView: "upper"
-  });
-  head.lipsync["nl"] = new LipsyncNl();
-  await head.showAvatar({
-    url: avatarUrl, body: "M", avatarMood: "neutral", lipsyncLang: "nl"
-  });
-  versterkMond(head, 1.8);
-  status.remove();
-  window.parent.postMessage({type:"sam-ready"},location.origin);
-} catch (e) {
-  console.error(e);
-  head = null;
-  status.textContent = "De digitale nieuwslezer kon niet laden.";
-  window.parent.postMessage({type:"sam-ready"},location.origin);
-}
+      const blendshapes = [...new Set(
+        head.morphs.flatMap(mesh =>
+          Object.keys(mesh.morphTargetDictionary)
+        )
+      )];
 
-window.addEventListener("message", async (event) => {
- if(event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "sam-speak") return;
- const spraak=event.data;
- try {
- if(!head){await new Audio("data:audio/mp3;base64,"+spraak.audio).play();return;}
- await head.audioCtx.resume(); head.stopSpeaking();
- const bytes=Uint8Array.from(atob(spraak.audio),c=>c.charCodeAt(0));
- const buffer=await head.audioCtx.decodeAudioData(bytes.buffer);
- const woorden=spraak.woorden||[];
- head.speakAudio({audio:buffer,words:woorden.map(w=>w[0]),wtimes:woorden.map(w=>w[1]),wdurations:woorden.map(w=>w[2])},{lipsyncLang:"nl"});
- } catch(e){console.error(e);knop.style.display="block";knop.onclick=()=>{knop.style.display="none";new Audio("data:audio/mp3;base64,"+spraak.audio).play();};}
-});
-</script></body></html>
+      const visemes = blendshapes.filter(
+        naam => naam.startsWith("viseme_")
+      );
+
+      console.log("Sam: avatar succesvol geladen");
+      console.log("Sam: alle blendshapes:", blendshapes);
+      console.log("Sam: beschikbare visemes:", visemes);
+
+      if (visemes.length === 0) {
+        console.warn("Sam: geen visemes gevonden in de avatar.");
+      }
+
+      versterkMond(head, 1.8);
+
+      status.remove();
+
+      window.parent.postMessage(
+        { type: "sam-ready" },
+        location.origin
+      );
+
+    } catch (e) {
+
+      console.error("Sam: fout bij het laden van de avatar:", e);
+
+      head = null;
+
+      status.textContent =
+        "De digitale nieuwslezer kon niet laden.";
+
+      window.parent.postMessage(
+        { type: "sam-ready" },
+        location.origin
+      );
+    }
+
+    // Audio en woordtimings ontvangen vanuit de React-applicatie
+
+    window.addEventListener("message", async (event) => {
+
+      if (
+        event.origin !== location.origin ||
+        event.source !== window.parent ||
+        event.data?.type !== "sam-speak"
+      ) return;
+
+      const spraak = event.data;
+
+      console.log("Sam: spraakbericht ontvangen");
+
+      try {
+
+        if (!head) {
+          await new Audio(
+            "data:audio/mp3;base64," + spraak.audio
+          ).play();
+
+          return;
+        }
+
+        await head.audioCtx.resume();
+
+        head.stopSpeaking();
+
+        const bytes = Uint8Array.from(
+          atob(spraak.audio),
+          c => c.charCodeAt(0)
+        );
+
+        const buffer = await head.audioCtx.decodeAudioData(
+          bytes.buffer
+        );
+
+        const woorden = spraak.woorden || [];
+
+        // Controleren of de audio en woordtimings aankomen
+
+        console.log("Sam: audioduur:", buffer.duration);
+        console.log("Sam: ontvangen woorden:", woorden);
+        console.log("Sam: aantal woorden:", woorden.length);
+
+        if (woorden.length === 0) {
+          console.warn("Sam: geen woordtimings ontvangen.");
+        }
+
+        // Audio afspelen met lipsynchronisatie
+
+        head.speakAudio({
+          audio: buffer,
+          words: woorden.map(w => w[0]),
+          wtimes: woorden.map(w => w[1]),
+          wdurations: woorden.map(w => w[2])
+        }, {
+          lipsyncLang: "nl"
+        });
+
+        console.log("Sam: speakAudio aangeroepen");
+
+      } catch (e) {
+
+        console.error("Sam: fout bij het afspelen:", e);
+
+        knop.style.display = "block";
+
+        knop.onclick = () => {
+
+          knop.style.display = "none";
+
+          new Audio(
+            "data:audio/mp3;base64," + spraak.audio
+          ).play();
+
+        };
+      }
+    });
+
+  </script>
+
+</body>
+</html>
