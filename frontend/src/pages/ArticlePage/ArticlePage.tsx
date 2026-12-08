@@ -11,27 +11,45 @@ import type { Message, Session } from '../../types/chat';
 import type { NewsArticle } from '../../types/news';
 import type { LayoutContext } from '../../layouts/MainLayout/MainLayout';
 import './ArticlePage.css';
+
 export default function ArticlePage() {
-    const { settings, openMenu } = useOutletContext<LayoutContext>();
-    const settingsRef = useRef(settings);
-    useEffect(() => { settingsRef.current = settings; }, [settings]);
-    const [question, setQuestion] = useState<string | null>(null);
     const [params] = useSearchParams();
     const link = params.get('link') || '';
+
+    return <ArticleConversation key={link} link={link} />;
+}
+
+function ArticleConversation({ link }: { link: string }) {
+    const { settings, openMenu } = useOutletContext<LayoutContext>();
+    const settingsRef = useRef(settings);
+
+    useEffect(() => {
+        settingsRef.current = settings;
+    }, [settings]);
+
+    const [question, setQuestion] = useState<string | null>(null);
     const article = useLocation().state as NewsArticle | null;
     const [session, setSession] = useState<Session>();
     const [busy, setBusy] = useState(true);
+    const [pending, setPending] = useState<Message>();
+    const requestVersion = useRef(0);
     const [error, setError] = useState('');
+
     useEffect(() => {
         let active = true;
+
+        requestVersion.current++;
+        setPending(undefined);
         setBusy(true);
         setSession(undefined);
         setError('');
+
         if (!link) {
             setError('Kies eerst een artikel.');
             setBusy(false);
             return;
         }
+
         startChat(link, settingsRef.current).then(s => {
             if (active)
                 setSession(s);
@@ -42,92 +60,202 @@ export default function ArticlePage() {
             if (active)
                 setBusy(false);
         });
+
         return () => {
             active = false;
         };
     }, [link]);
+
     useEffect(() => {
         let active = true;
+
         setQuestion(null);
+
         if (session?.fase === 'gesprek') {
             getSuggestion(session.session_id).then(result => {
-                if (active) setQuestion(result.suggestie || null);
+                if (active)
+                    setQuestion(result.suggestie || null);
             }).catch(() => {});
         }
-        return () => { active = false; };
+
+        return () => {
+            active = false;
+        };
     }, [session]);
-    // De stem komt los na de tekst binnen. Die bewaren we apart, zodat de sessie (en de suggestievraag) niet opnieuw laadt.
-    const [stemmen, setStemmen] = useState<Record<number, Pick<Message, 'audio' | 'woorden'> | null>>({});
+
+    // De stem komt los na de tekst binnen.
+    // Die bewaren we apart, zodat de sessie en suggestievraag niet opnieuw laden.
+    const [stemmen, setStemmen] = useState<Record<string, Pick<Message, 'audio' | 'woorden'> | null>>({});
     const opgevraagd = useRef(new Set<string>());
+
     useEffect(() => {
         if (!session)
             return;
+
         for (const m of session.berichten) {
             const sleutel = `${session.session_id}:${m.spraak_id}`;
+
             if (!m.audio_bezig || opgevraagd.current.has(sleutel))
                 continue;
+
             opgevraagd.current.add(sleutel);
+
             getAudio(session.session_id, m.spraak_id)
-                .then(stem => setStemmen(s => ({ ...s, [m.spraak_id]: stem })))
-                .catch(() => setStemmen(s => ({ ...s, [m.spraak_id]: null })));
+                .then(stem => setStemmen(s => ({
+                    ...s,
+                    [sleutel]: stem
+                })))
+                .catch(() => setStemmen(s => ({
+                    ...s,
+                    [sleutel]: null
+                })));
         }
     }, [session]);
+
     const berichten = (session?.berichten || []).map(m => {
-        if (!m.audio_bezig || !(m.spraak_id in stemmen))
+        const sleutel = `${session?.session_id}:${m.spraak_id}`;
+
+        if (!m.audio_bezig || !(sleutel in stemmen))
             return m;
-        const stem = stemmen[m.spraak_id];
-        return { ...m, ...(stem || {}), audio_bezig: false };
+
+        const stem = stemmen[sleutel];
+
+        return {
+            ...m,
+            ...(stem || {}),
+            audio_bezig: false
+        };
     });
-    async function run(fn: () => Promise<Session>) {
+
+    // Toon het gebruikersbericht direct terwijl Sam een antwoord genereert.
+    async function run(fn: () => Promise<Session>, displayText?: string) {
         if (busy)
             return;
+
+        const version = requestVersion.current;
+
         setBusy(true);
         setError('');
+
+        if (displayText) {
+            setPending({
+                rol: 'user',
+                tekst: displayText,
+                audio: null,
+                spraak_id: -1
+            });
+        }
+
         try {
-            setSession(await fn());
+            const result = await fn();
+
+            if (version === requestVersion.current)
+                setSession(result);
         }
         catch (e) {
-            setError(e instanceof Error ? e.message : 'Er ging iets mis.');
+            if (version === requestVersion.current)
+                setError(e instanceof Error ? e.message : 'Er ging iets mis.');
         }
         finally {
-            setBusy(false);
+            if (version === requestVersion.current) {
+                setPending(undefined);
+                setBusy(false);
+            }
         }
     }
+
     function send(text: string) {
         if (session)
-            void run(() => session.fase === 'spel' ? answerInteraction(session.session_id, text, settings) : sendMessage(session.session_id, text, settings));
+            void run(
+                () => session.fase === 'spel'
+                    ? answerInteraction(session.session_id, text, settings)
+                    : sendMessage(session.session_id, text, settings),
+                text
+            );
     }
-    // Het nieuwste antwoord van Sam; "Luister opnieuw" werkt zodra de stem daarvan binnen is.
+
+    // Het nieuwste antwoord van Sam.
     const last = berichten.filter(m => m.rol === 'assistant').at(-1);
+
+    // Antwoordmogelijkheden van de huidige interactieve vraag.
+    const choices = session?.fase === 'spel'
+        ? (
+            session.vraag?.soort === 'waar_niet_waar'
+                ? ['Waar', 'Niet waar']
+                : session.vraag?.opties
+        )
+        : undefined;
+
+    const options = choices?.length && !pending ? (
+        <div className="quiz-options chat-quiz" role="group" aria-label="Kies je antwoord">
+            <p>Kies je antwoord</p>
+
+            {choices.map((o, i) => (
+                <Button
+                    key={o}
+                    variant="contained"
+                    disabled={busy}
+                    onClick={() => send(o)}
+                >
+                    <span className="quiz-letter">
+                        {String.fromCharCode(65 + i)}
+                    </span>
+                    {o}
+                </Button>
+            ))}
+        </div>
+    ) : undefined;
+
     return <>
-        <Header title={session?.titel || article?.titel || 'Nieuwsartikel'} source={link.startsWith('https://nos.nl/') ? link : undefined} onMenu={openMenu} />
+        <Header
+            title={session?.titel || article?.titel || 'Nieuwsartikel'}
+            onMenu={openMenu}
+        />
+
         <div className="article-grid">
             <DigitalHuman message={last} />
+
             <section className="conversation">
-                <Chat messages={berichten} busy={busy} />
+                <Chat
+                    messages={pending ? [...berichten, pending] : berichten}
+                    busy={busy}
+                    options={options}
+                />
+
                 {error && <p role="alert" className="error">
                     {error}
                 </p>}
-                {session?.vraag?.opties && <div className="quiz-options">
-                    {session.vraag.opties.map(o => <Button key={o} disabled={busy} onClick={() => send(o)}>
-                        {o}
-                    </Button>)}
-                </div>}
-                {session?.vraag?.soort === 'waar_niet_waar' && <div className="quiz-options">
-                    {['Waar', 'Niet waar'].map(o => <Button key={o} disabled={busy} onClick={() => send(o)}>
-                        {o}
-                    </Button>)}
-                </div>}
+
                 {session?.fase === 'klaar' && <div className="quiz-options">
-                    {session.volgend_artikel && <Button variant="contained" component={Link} to={'/artikel?link=' + encodeURIComponent(session.volgend_artikel.link)} state={session.volgend_artikel}>
+                    {session.volgend_artikel && <Button
+                        variant="contained"
+                        component={Link}
+                        to={'/artikel?link=' + encodeURIComponent(session.volgend_artikel.link)}
+                        state={session.volgend_artikel}
+                    >
                         Lees: {session.volgend_artikel.titel}
                     </Button>}
+
                     <Button component={Link} to="/">
                         Ander artikel kiezen
                     </Button>
                 </div>}
-                <QuickActions question={question} source={link.startsWith('https://nos.nl/') ? link : '#'} disabled={busy || !session || session.fase !== 'gesprek'} onSend={send} onOpinion={() => session && void run(() => startInteraction(session.session_id, settings))} />
-                <ChatInput onSend={send} disabled={busy || !session || session.fase === 'klaar'} />
+
+                <QuickActions
+                    question={question}
+                    source={link.startsWith('https://nos.nl/') ? link : '#'}
+                    disabled={busy || !session || session.fase !== 'gesprek'}
+                    onSend={send}
+                    onOpinion={() => session && void run(
+                        () => startInteraction(session.session_id, settings),
+                        'Ik wil graag mijn mening geven over dit artikel.'
+                    )}
+                />
+
+                <ChatInput
+                    onSend={send}
+                    disabled={busy || !session || session.fase === 'klaar'}
+                />
             </section>
         </div>
     </>;

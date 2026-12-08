@@ -28,11 +28,16 @@
     padding: 10px;
     border: 1px solid var(--border);
     border-radius: 10px;
-    background: white;
+    background: var(--background);
+    color: var(--text);
 }
 
 .settings small {
     display: block;
     color: var(--muted);
     font-size: 12px;
+}
+
+.settings .dark-mode-setting {
+    margin-top: 18px;
 }
