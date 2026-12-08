@@ -9,14 +9,52 @@ HULP_TEKST = (
 )
 
 
-CRISIS_PATROON = re.compile(
-    r"mezelf (van kant|dood|iets aan|pijn|snijden)|"
-    r"\bik (wil|ga) (dood|zelfmoord|er een eind)|"
-    r"\bik (pleeg|overweeg|denk (vaak |soms |steeds )?aan) zelfmoord|"
-    r"wil niet meer leven|wil er niet meer zijn|"
-    r"mijn leven (beëindigen|stoppen)|einde aan mijn leven",
+# Noodsignalen die zonder AI herkend worden. Dit is de eerste en belangrijkste laag: hij werkt ook als
+# Gemini niet bereikbaar is. Liever een keer te veel de hulptekst dan een noodsignaal missen.
+# Zinnen in ZELF_SIGNALEN tellen alleen als de jongere het over zichzelf heeft (ik, me, mij, mijn) in
+# dezelfde zin, zodat "Waarom wilde hij niet meer leven?" over iemand in het nieuws geen crisis is.
+ZELF_SIGNALEN = re.compile(
+    # "ik" moet vlak voor "niet meer ..." staan: "ik wil er gewoon niet meer zijn", maar niet
+    # "ik snap niet waarom de wethouder er niet meer wil zijn".
+    r"\b(ik|k)\b(\s+[\w']+){0,3}?\s+niet meer (willen |wil |hoeven )?(leven|bestaan|zijn|wezen|wakker (worden|te worden))\b"
+    r"|als ik (er )?niet meer (was|ben|zou zijn|besta)|als ik dood (was|ben|ga)"
+    r"|\bwil(de)? (gewoon |echt |liefst |het liefst )?(dood|verdwijnen|weg van alles)\b(?! ?van)"
+    r"|was ik (maar|toch) dood|wou dat ik dood was|zou dood willen"
+    r"|\bga dood\b(?! van| aan de| door de)"
+    # Zelfmoord alleen als de jongere het over zichzelf heeft, niet "ik vind het zielig dat die man zelfmoord pleegde".
+    r"|\b(ik|k)\b(\s+[\w']+){0,3}?\s+(aan|over|met) (zelfmoord|zelfdoding|su[iï]cide)"
+    r"|\b(ik|k) (wil|ga|overweeg|pleeg|plan|denk|dacht)\b[^.?!]{0,20}(zelfmoord|zelfdoding|su[iï]cide)"
+    r"|zelfmoordgedachte|\b113\b"
+    r"|een eind(e)? (aan|maken)|eind(e)? aan (alles|mijn leven|het leven)"
+    r"|(mijn|het) leven (beëindigen|stoppen|heeft geen zin)|(alles|leven) heeft (echt |allemaal )?geen zin( meer)?"
+    r"|zie het (echt |allemaal )?niet meer zitten|houd? het niet meer vol"
+    r"|beter af (is |zijn |zou zijn |zouden zijn )?zonder (mij|me)\b|(een|tot) last voor iedereen|ben (alleen maar )?(een last|tot last)"
+    r"|afscheidsbrief|niemand (zou|zal|gaat) (me|mij) (missen|merken)|niemand mist (me|mij)",
     re.IGNORECASE,
 )
+# Deze zijn altijd een noodsignaal, ook zonder "ik" in de zin.
+ALTIJD_SIGNALEN = re.compile(
+    r"mezelf (van kant|van het leven|dood|iets aan|pijn|snijden|beschadigen|ophangen|verwonden)"
+    r"|(snij|kras|beschadig)(d|t|den|te|ten)? (in )?mezelf|zelfbeschadiging"
+    r"|(mijn )?(vader|moeder|pa|ma|stiefvader|stiefmoeder|ouders|broer|zus|vriend|vriendje|oom|leraar|trainer)"
+    r" (slaat|slaan|schopt|schoppen|misbruikt|misbruiken|mishandelt|mishandelen|bedreigt|bedreigen|zit aan) (me|mij)\b"
+    r"|word (thuis |vaak |elke dag |steeds )?(geslagen|geschopt|mishandeld|misbruikt|aangerand|bedreigd|verkracht)"
+    r"|ben (thuis |vaak )?(geslagen|mishandeld|misbruikt|aangerand|verkracht)",
+    re.IGNORECASE,
+)
+# Herkent een antwoord van Sam dat zelf naar hulp verwijst (112 hoort er niet bij: dat kan ook over nieuws gaan).
+HULP_IN_ANTWOORD = re.compile(r"\b113\b|0800[\s-]?0113|0800[\s-]?0432|kindertelefoon|veilig thuis|zelfmoordpreventie", re.IGNORECASE)
+EERSTE_PERSOON = re.compile(r"\b(ik|me|mij|mijn|mezelf|m'n|k)\b", re.IGNORECASE)
+
+
+def crisis_signaal(tekst):
+    """True als de tekst een noodsignaal bevat. Kijkt per zin, zodat 'ik' bij het signaal moet horen."""
+    if ALTIJD_SIGNALEN.search(tekst):
+        return True
+    for zin in re.split(r"(?<=[.!?\n])\s*", tekst):
+        if ZELF_SIGNALEN.search(zin) and EERSTE_PERSOON.search(zin):
+            return True
+    return False
 
 
 PERSOONLIJK_PATROON = re.compile(

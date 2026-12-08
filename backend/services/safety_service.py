@@ -1,5 +1,6 @@
 import re
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from google.genai import types
 from config import MAX_INVOER, MODELLEN
@@ -17,7 +18,7 @@ def snelle_check(tekst, soort):
     t = tekst.strip()
     if len(t) < 2:
         return "leeg"
-    if CRISIS_PATROON.search(t):
+    if crisis_signaal(t):
         return "crisis"
     if len(t) > MAX_INVOER:
         return "te_lang"
@@ -54,13 +55,20 @@ def ai_check(tekst, soort, titel, artikel, client=None):
         f"Dit is een {'vraag over het artikel' if soort == 'vraag' else 'mening of antwoord van de jongere'}.\n"
         f"Tekst van de jongere: \"\"\"{tekst}\"\"\""
     )
+    # Elk model twee keer proberen: Gemini is vaak even overbelast (429/503), en zonder deze controle
+    # gaat een bericht ongezien door. Lukt het helemaal niet, dan vangen de woordcontrole en het
+    # antwoord zelf (zie controleer_en_antwoord) noodsignalen nog op.
     for model in MODELLEN:
-        try:
-            antwoord = client.models.generate_content(model=model, contents=opdracht, config=config)
-            categorie = json.loads(antwoord.text or "{}").get("categorie", "ok")
-            return categorie if categorie in CATEGORIEEN else "ok"
-        except Exception:
-            continue
+        for poging in range(1, 3):
+            try:
+                antwoord = client.models.generate_content(model=model, contents=opdracht, config=config)
+                categorie = json.loads(antwoord.text or "{}").get("categorie", "ok")
+                return categorie if categorie in CATEGORIEEN else "ok"
+            except Exception as e:
+                if "404" in str(e) or "400" in str(e):
+                    break  # dit model bestaat niet, volgende model
+                time.sleep(0.7 * poging)
+    print("Let op: de AI-veiligheidscontrole lukte niet, alleen de woordcontrole is gebruikt.")
     return "ok"
 
 
@@ -92,6 +100,10 @@ def controleer_en_antwoord(tekst, soort, maak_antwoord):
         categorie = check.result()
     if categorie != "ok":
         return categorie, afwijzingstekst(categorie, soort), None
+    # Laatste vangnet: verwijst het antwoord zelf naar hulp, dan zag Sam een noodsignaal dat het filter
+    # miste. Toon dan de vaste hulptekst, zodat de telefoonnummers altijd kloppen.
+    if resultaat and HULP_IN_ANTWOORD.search(resultaat[0] or ""):
+        return "crisis", HULP_TEKST, None
     return "ok", None, resultaat
 
 

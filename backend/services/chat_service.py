@@ -1,16 +1,22 @@
 import time
 from config import MIN_ARTIKEL, MAX_ARTIKEL
 from services.session import S
-from services.speech_service import maak_audio
+from services.speech_service import start_audio
 from services.gemini_service import antwoord_uit_artikel, antwoord_van_internet, veilig, veilig_llm
 from services.safety_service import controleer_en_antwoord
 
 def voeg_toe(rol, tekst, bronnen=None, verborgen=False):
     """verborgen=True: wel tonen, maar niet meesturen naar Gemini als gesprekscontext."""
-    audio, woorden = maak_audio(tekst) if rol == "assistant" else (None, [])
+    # Oplopend nummer per bericht, ook als twee berichten in dezelfde milliseconde komen.
+    vorige = S.berichten[-1]["spraak_id"] if S.berichten else 0
+    spraak_id = max(time.time_ns() // 1_000_000, vorige + 1)
+    if rol == "assistant":
+        taak = start_audio(tekst)  # de stem wordt op de achtergrond gemaakt
+        if taak:
+            S.setdefault("audio_taken", {})[spraak_id] = taak
     S.berichten.append(
-        {"rol": rol, "tekst": tekst, "audio": audio, "woorden": woorden,
-         "spraak_id": time.time_ns() // 1_000_000,  # oplopend nummer, zodat de avatar elk antwoord één keer zegt
+        {"rol": rol, "tekst": tekst, "audio": None, "woorden": [],
+         "spraak_id": spraak_id,
          "bronnen": bronnen or [], "verborgen": verborgen}
     )
     S.nieuw = rol == "assistant"

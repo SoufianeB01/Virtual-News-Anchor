@@ -19,6 +19,7 @@ export default function ChatMessage({ message }: {
                 Bronnen:
                 {message.bronnen.filter(([, url]) => /^https?:\/\//.test(url)).map(([titel, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{titel}</a>)}
             </p>}
+            {message.audio_bezig && <p className="audio-status">Stem wordt gemaakt…</p>}
             {message.audio && <AudioPlayer audio={message.audio} />}
         </div>
     </div>;

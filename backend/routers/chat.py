@@ -9,11 +9,27 @@ from services.news_service import haal_nieuws, haal_artikel_op
 router = APIRouter(prefix="/api/chat")
 sessions = {}
 locks = {}
+def audio_klaar(s, bericht):
+    """Zet de stem in het bericht als die op de achtergrond klaar is. Geeft True als er nog gewacht wordt."""
+    taak = s.get("audio_taken", {}).get(bericht["spraak_id"])
+    if not taak or bericht["audio"]:
+        return False
+    if not taak.done():
+        return True
+    try:
+        bericht["audio"], bericht["woorden"] = taak.result()
+    except Exception:
+        print("De stem maken lukte niet, je ziet alleen tekst.")
+    s["audio_taken"].pop(bericht["spraak_id"], None)
+    return False
+def bericht_json(s, b):
+    bezig = audio_klaar(s, b)
+    return {**b, "audio": base64.b64encode(b["audio"]).decode() if b["audio"] else None, "audio_bezig": bezig}
 def snapshot(session_id):
     s = sessions[session_id]
     return {"session_id": session_id, "fase": s.fase, "titel": s.titel, "bron": s.bron,
-            "suggestie": s.get("suggestie"),
-            "berichten": [{**b, "audio": base64.b64encode(b["audio"]).decode() if b["audio"] else None} for b in s.berichten]}
+            "suggestie": s.get("suggestie"), "volgend_artikel": s.get("volgend"),
+            "berichten": [bericht_json(s, b) for b in s.berichten]}
 async def run_session(session_id, fn, *args, instellingen=None):
     if session_id not in sessions:
         raise HTTPException(404, "Onbekende sessie")
@@ -30,7 +46,9 @@ async def run_session(session_id, fn, *args, instellingen=None):
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
         except RuntimeError as e:
-            raise HTTPException(503, "Verwerking mislukt") from e
+            # Bij een storing kan ook de veiligheidscontrole mislukt zijn. Daarom staat de hulp er altijd bij.
+            raise HTTPException(503, "Sam kan nu even niet antwoorden, probeer het zo nog eens. Zit je ergens mee? "
+                                     "Praat gratis en anoniem met de Kindertelefoon (0800 0432) of 113 (0800 0113).") from e
         finally:
             current.reset(token)
 @router.post("/start")
@@ -69,6 +87,24 @@ async def start_chat(request: StartRequest):
 @router.post("/message")
 async def message(request: ChatRequest):
     return await run_session(request.session_id, verwerk_bericht, request.message, instellingen=request)
+
+@router.get("/audio/{session_id}/{spraak_id}")
+async def audio(session_id: str, spraak_id: int):
+    """Wacht tot de stem van één bericht klaar is en geeft die terug."""
+    s = sessions.get(session_id)
+    bericht = next((b for b in s.berichten if b["spraak_id"] == spraak_id), None) if s else None
+    if not bericht:
+        raise HTTPException(404, "Onbekend bericht")
+    taak = s.get("audio_taken", {}).get(spraak_id)
+    if taak:
+        try:
+            await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(taak)), 90)
+        except Exception:
+            pass  # fout of te lang: audio_klaar() handelt het af
+    bezig = audio_klaar(s, bericht)
+    if bezig or not bericht["audio"]:
+        raise HTTPException(503 if bezig else 404, "Geen stem beschikbaar")
+    return {"audio": base64.b64encode(bericht["audio"]).decode(), "woorden": bericht["woorden"]}
 
 @router.post("/suggestion")
 async def suggestion(request: ChatRequest):
