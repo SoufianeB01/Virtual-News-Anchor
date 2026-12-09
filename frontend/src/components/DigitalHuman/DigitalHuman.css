@@ -104,25 +104,35 @@
     color: white;
 }
 
-/* Antwoordknoppen rondom Sam */
+/* Antwoordknoppen rechts naast Sam */
 
 .avatar-choices {
     position: absolute;
-    inset: 85px 18px 78px;
-    pointer-events: none;
+    top: 76px;
+    right: 16px;
+    bottom: 78px;
+    width: 30%;
+    max-width: 260px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    overflow-y: auto;
+    pointer-events: auto;
     z-index: 3;
 }
 
 .avatar-choices .avatar-choice {
-    position: absolute;
+    position: static;
     display: flex;
     align-items: center;
     justify-content: flex-start;
     gap: 10px;
-    width: 25%;
+    width: 100%;
     min-width: 0;
-    min-height: 60px;
-    padding: 14px;
+    min-height: 48px;
+    flex-shrink: 0;
+    padding: 12px;
     border-radius: 12px;
     background: #fffffff2;
     color: #25202d;
@@ -144,7 +154,12 @@
 
 .avatar-choices .avatar-choice:focus-visible {
     outline: 3px solid white;
-    outline-offset: 3px;
+    outline-offset: -3px;
+}
+
+.avatar-choice > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .choice-letter {
@@ -159,60 +174,12 @@
     font-weight: 600;
 }
 
-/* Vier antwoordmogelijkheden */
-
-.four-choices .choice-0 {
-    top: 0;
-    left: 0;
-}
-
-.four-choices .choice-1 {
-    top: 0;
-    right: 0;
-}
-
-.four-choices .choice-2 {
-    bottom: 0;
-    left: 0;
-}
-
-.four-choices .choice-3 {
-    bottom: 0;
-    right: 0;
-}
-
 /* Eens/Oneens en Waar/Niet waar */
 
 .two-choices .avatar-choice {
-    top: 45%;
-    transform: translateY(-50%);
     justify-content: center;
     text-align: center;
-    font-size: 17px;
-}
-
-.two-choices .choice-0 {
-    left: 0;
-}
-
-.two-choices .choice-1 {
-    right: 0;
-}
-
-/* Ondersteuning voor drie of vijf antwoordmogelijkheden */
-
-.avatar-choices.other-choices {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: end;
-    gap: 8px;
-    inset: auto 18px 78px;
-}
-
-.other-choices .avatar-choice {
-    position: static;
-    width: 100%;
-    min-height: 48px;
+    font-size: 16px;
 }
 
 /* Groene vink en rood kruis */
@@ -260,6 +227,11 @@
 /* Compacte avatarframes */
 
 @container (max-width: 700px) {
+    .avatar-choices {
+        right: 10px;
+        gap: 6px;
+    }
+
     .avatar-choices .avatar-choice {
         font-size: 13px;
         padding: 10px;
@@ -276,19 +248,17 @@
     .avatar-choices {
         position: relative;
         inset: auto;
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        width: 100%;
+        max-width: none;
+        display: flex;
+        flex-direction: column;
         gap: 8px;
         padding: 10px;
-    }
-
-    .avatar-choices.other-choices {
-        inset: auto;
+        box-sizing: border-box;
+        overflow: visible;
     }
 
     .avatar-choices .avatar-choice {
-        position: static;
-        transform: none;
         width: 100%;
         min-height: 48px;
     }
@@ -309,6 +279,33 @@
     min-height: 300px;
 }
 
+@media (min-width: 761px) {
+    .avatar-panel:has(.avatar-choices) {
+        min-height: 380px;
+    }
+}
+
+/* Plaats de knoppen onder Sam bij een smal avatarframe. */
+
+.avatar-panel:has(.avatar-choices) {
+    height: clamp(380px, 68vh, 720px);
+}
+
+@container (max-width: 520px) {
+    .avatar-panel:has(.avatar-choices) iframe {
+        height: 260px;
+    }
+
+    .avatar-panel:has(.avatar-choices) .play-control {
+        top: 206px;
+        bottom: auto;
+    }
+}
+
+.digital-human:has(.avatar-choices) .avatar-panel {
+    overflow-y: auto;
+}
+
 @media (max-width: 760px) {
     .avatar-panel {
         height: 250px;
@@ -321,6 +318,16 @@
 
     .avatar-panel:has(.avatar-choices) iframe {
         height: 260px;
+    }
+
+    .avatar-choices {
+        position: relative;
+        inset: auto;
+        width: 100%;
+        max-width: none;
+        padding: 10px;
+        box-sizing: border-box;
+        overflow: visible;
     }
 
     .ai-label {

@@ -8,8 +8,11 @@ import {
     CancelOutlined
 } from '@mui/icons-material';
 import { useTalkingHead } from '../../hooks/useTalkingHead';
+import NewsVisual from '../NewsVisual/NewsVisual';
 import type { Message, QuizFeedback } from '../../types/chat';
+import type { Visual } from '../../types/visual';
 import './DigitalHuman.css';
+
 
 type DigitalHumanProps = {
     message?: Message;
@@ -18,11 +21,13 @@ type DigitalHumanProps = {
     feedback?: QuizFeedback | null;
     choices?: string[];
     statement?: boolean;
+    visual?: Visual | null;
     onChoice?: (choice: string) => void;
     onSpeechStart?: (id: number) => void;
     onSpeechEnd?: (id: number) => void;
     onSpeechError?: (id: number) => void;
 };
+
 
 export default function DigitalHuman({
     message,
@@ -31,6 +36,7 @@ export default function DigitalHuman({
     feedback,
     choices,
     statement = false,
+    visual,
     onChoice,
     onSpeechStart,
     onSpeechEnd,
@@ -269,6 +275,19 @@ export default function DigitalHuman({
                     src="/talkinghead/avatar.html"
                     allow="autoplay"
                 />
+
+                {/* Ondersteunend beeldmateriaal bij het antwoord. */}
+                {visual &&
+                    !greeting &&
+                    !hasChoices &&
+                    !statement &&
+                    !feedback &&
+                    !visibleFeedback && (
+                        <NewsVisual
+                            key={`${message?.spraak_id}-${visual.url}`}
+                            visual={visual}
+                        />
+                    )}
 
                 {visibleFeedback && (
                     <div

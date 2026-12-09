@@ -6,6 +6,7 @@ import DigitalHuman from '../../components/DigitalHuman/DigitalHuman';
 import Chat from '../../components/Chat/Chat';
 import ChatInput from '../../components/ChatInput/ChatInput';
 import QuickActions from '../../components/QuickActions/QuickActions';
+import { useVisual } from '../../hooks/useVisual';
 import {
     startChat,
     sendMessage,
@@ -18,12 +19,14 @@ import type { NewsArticle } from '../../types/news';
 import type { LayoutContext } from '../../layouts/MainLayout/MainLayout';
 import './ArticlePage.css';
 
+
 export default function ArticlePage() {
     const [params] = useSearchParams();
     const link = params.get('link') || '';
 
     return <ArticleConversation key={link} link={link} />;
 }
+
 
 function ArticleConversation({ link }: { link: string }) {
     const { settings, openMenu } = useOutletContext<LayoutContext>();
@@ -146,6 +149,20 @@ function ArticleConversation({ link }: { link: string }) {
     const last = berichten
         .filter(m => m.rol === 'assistant')
         .at(-1);
+
+    // Haal optioneel beeldmateriaal op bij het laatste antwoord.
+    // Dit gebeurt onafhankelijk van de spraak en suggestievraag.
+    const visual = useVisual(
+        session?.session_id,
+        last?.spraak_id,
+        Boolean(
+            session?.fase === 'gesprek' &&
+            last &&
+            !busy &&
+            !pending &&
+            !session?.feedback
+        )
+    );
 
     // Oudere antwoorden blijven altijd zichtbaar.
     // Alleen het nieuwste antwoord wacht op de spraak.
@@ -297,6 +314,7 @@ function ArticleConversation({ link }: { link: string }) {
                     feedback={session?.feedback}
                     choices={visibleChoices}
                     statement={isStatement}
+                    visual={visual}
                     onChoice={send}
                     onSpeechStart={handleSpeechStart}
                     onSpeechEnd={handleSpeechEnd}

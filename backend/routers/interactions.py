@@ -2,7 +2,13 @@ from fastapi import APIRouter
 from schemas.interactions import InteractionRequest
 from routers.chat import run_session, sessions
 from services.session import S
-from services.interaction_service import start_spel, kennis_antwoord, mening_antwoord
+from services.interaction_service import (
+    start_spel,
+    kennis_antwoord,
+    mening_antwoord,
+    reflectie_antwoord
+)
+
 
 router = APIRouter(prefix="/api/interactions")
 
@@ -12,6 +18,8 @@ def begin():
         raise ValueError("Start eerst een gesprek")
 
     S.feedback = None
+    S.reflectie = None
+
     start_spel()
 
 
@@ -21,6 +29,12 @@ def antwoord(tekst):
 
     u = S.uitdagingen[S.stap]
     S.feedback = None
+
+    # Verwerk eerst een eventuele toelichting op een mening.
+    # De gebruiker zit nog steeds in dezelfde ronde.
+    if S.get("reflectie"):
+        reflectie_antwoord(u, tekst)
+        return
 
     if u["soort"] == "meerkeuze":
         if tekst not in u["opties"]:
@@ -60,6 +74,19 @@ def extra(result):
     result["feedback"] = s.get("feedback")
 
     if s.fase == "spel":
+
+        # Tijdens de reflectie tonen we een open vraag
+        # in plaats van de oorspronkelijke antwoordknoppen.
+        reflectie = s.get("reflectie")
+
+        if reflectie:
+            result["vraag"] = {
+                "soort": "open",
+                "tekst": reflectie["vraag"]
+            }
+
+            return result
+
         vraag = {
             k: v
             for k, v in s.uitdagingen[s.stap].items()

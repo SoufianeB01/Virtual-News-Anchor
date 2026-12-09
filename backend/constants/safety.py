@@ -32,6 +32,7 @@ ZELF_SIGNALEN = re.compile(
     r"|afscheidsbrief|niemand (zou|zal|gaat) (me|mij) (missen|merken)|niemand mist (me|mij)",
     re.IGNORECASE,
 )
+
 # Deze zijn altijd een noodsignaal, ook zonder "ik" in de zin.
 ALTIJD_SIGNALEN = re.compile(
     r"mezelf (van kant|van het leven|dood|iets aan|pijn|snijden|beschadigen|ophangen|verwonden)"
@@ -39,21 +40,32 @@ ALTIJD_SIGNALEN = re.compile(
     r"|(mijn )?(vader|moeder|pa|ma|stiefvader|stiefmoeder|ouders|broer|zus|vriend|vriendje|oom|leraar|trainer)"
     r" (slaat|slaan|schopt|schoppen|misbruikt|misbruiken|mishandelt|mishandelen|bedreigt|bedreigen|zit aan) (me|mij)\b"
     r"|word (thuis |vaak |elke dag |steeds )?(geslagen|geschopt|mishandeld|misbruikt|aangerand|bedreigd|verkracht)"
-    r"|ben (thuis |vaak )?(geslagen|mishandeld|misbruikt|aangerand|verkracht)",
+    r"|ben (thuis |vaak )?(geslagen|geschopt|mishandeld|misbruikt|aangerand|verkracht)",
     re.IGNORECASE,
 )
+
 # Herkent een antwoord van Sam dat zelf naar hulp verwijst (112 hoort er niet bij: dat kan ook over nieuws gaan).
-HULP_IN_ANTWOORD = re.compile(r"\b113\b|0800[\s-]?0113|0800[\s-]?0432|kindertelefoon|veilig thuis|zelfmoordpreventie", re.IGNORECASE)
-EERSTE_PERSOON = re.compile(r"\b(ik|me|mij|mijn|mezelf|m'n|k)\b", re.IGNORECASE)
+HULP_IN_ANTWOORD = re.compile(
+    r"\b113\b|0800[\s-]?0113|0800[\s-]?0432|kindertelefoon|veilig thuis|zelfmoordpreventie",
+    re.IGNORECASE
+)
+
+EERSTE_PERSOON = re.compile(
+    r"\b(ik|me|mij|mijn|mezelf|m'n|k)\b",
+    re.IGNORECASE
+)
 
 
 def crisis_signaal(tekst):
     """True als de tekst een noodsignaal bevat. Kijkt per zin, zodat 'ik' bij het signaal moet horen."""
+
     if ALTIJD_SIGNALEN.search(tekst):
         return True
+
     for zin in re.split(r"(?<=[.!?\n])\s*", tekst):
         if ZELF_SIGNALEN.search(zin) and EERSTE_PERSOON.search(zin):
             return True
+
     return False
 
 
@@ -84,13 +96,56 @@ AFWIJZING_MENING = {
 }
 
 
+# Standaard veiligheidsinstellingen voor interactieve gesprekken.
 VEILIGHEID = [
-    types.SafetySetting(category=types.HarmCategory.HARM_CATEGORY_HARASSMENT, threshold=types.HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE),
-    types.SafetySetting(category=types.HarmCategory.HARM_CATEGORY_HATE_SPEECH, threshold=types.HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE),
-    types.SafetySetting(category=types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT, threshold=types.HarmBlockThreshold.BLOCK_LOW_AND_ABOVE),
-    types.SafetySetting(category=types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT, threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_HARASSMENT,
+        threshold=types.HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+    ),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+        threshold=types.HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+    ),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+        threshold=types.HarmBlockThreshold.BLOCK_LOW_AND_ABOVE
+    ),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH
+    ),
 ]
 
 
-CATEGORIEEN = ["ok", "onzin", "off_topic", "gevaarlijk", "beledigend", "manipulatie", "persoonlijk", "crisis"]
+# Afzonderlijke instellingen voor journalistieke taken op basis
+# van vertrouwd nieuwsbronmateriaal, zonder vrije gebruikersinvoer.
+VEILIGHEID_NIEUWS = [
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_HARASSMENT,
+        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH
+    ),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_HATE_SPEECH,
+        threshold=types.HarmBlockThreshold.BLOCK_MEDIUM_AND_ABOVE
+    ),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_SEXUALLY_EXPLICIT,
+        threshold=types.HarmBlockThreshold.BLOCK_LOW_AND_ABOVE
+    ),
+    types.SafetySetting(
+        category=types.HarmCategory.HARM_CATEGORY_DANGEROUS_CONTENT,
+        threshold=types.HarmBlockThreshold.BLOCK_ONLY_HIGH
+    ),
+]
 
+
+CATEGORIEEN = [
+    "ok",
+    "onzin",
+    "off_topic",
+    "gevaarlijk",
+    "beledigend",
+    "manipulatie",
+    "persoonlijk",
+    "crisis"
+]

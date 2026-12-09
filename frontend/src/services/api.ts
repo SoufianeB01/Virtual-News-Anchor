@@ -1,17 +1,23 @@
 import type { Session, Settings } from '../types/chat';
 import type { NewsArticle } from '../types/news';
+import type { VisualResponse } from '../types/visual';
 
 const base = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal
+): Promise<T> {
     const response = await fetch(
         base + path,
         body === undefined
-            ? undefined
+            ? { signal }
             : {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
+                body: JSON.stringify(body),
+                signal
             }
     );
 
@@ -80,3 +86,17 @@ export const getSuggestion = (session_id: string) =>
         session_id,
         message: ''
     });
+
+export const getVisual = (
+    session_id: string,
+    spraak_id: number,
+    signal?: AbortSignal
+) =>
+    api<VisualResponse>(
+        '/api/visual/select',
+        {
+            session_id,
+            spraak_id
+        },
+        signal
+    );
