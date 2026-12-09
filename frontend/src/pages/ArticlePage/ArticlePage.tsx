@@ -6,6 +6,7 @@ import DigitalHuman from '../../components/DigitalHuman/DigitalHuman';
 import Chat from '../../components/Chat/Chat';
 import ChatInput from '../../components/ChatInput/ChatInput';
 import QuickActions from '../../components/QuickActions/QuickActions';
+import { useVisual } from '../../hooks/useVisual';
 import {
     startChat,
     sendMessage,
@@ -18,12 +19,14 @@ import type { NewsArticle } from '../../types/news';
 import type { LayoutContext } from '../../layouts/MainLayout/MainLayout';
 import './ArticlePage.css';
 
+
 export default function ArticlePage() {
     const [params] = useSearchParams();
     const link = params.get('link') || '';
 
     return <ArticleConversation key={link} link={link} />;
 }
+
 
 function ArticleConversation({ link }: { link: string }) {
     const { settings, openMenu } = useOutletContext<LayoutContext>();
@@ -42,6 +45,7 @@ function ArticleConversation({ link }: { link: string }) {
     const [error, setError] = useState('');
 
     const requestVersion = useRef(0);
+    const requestActive = useRef(false);
 
     // Antwoorden worden zichtbaar zodra de spraak begint.
     const [visibleSpeechIds, setVisibleSpeechIds] =
@@ -114,6 +118,7 @@ function ArticleConversation({ link }: { link: string }) {
 
         return () => {
             active = false;
+            requestVersion.current++;
         };
     }, [link]);
 
@@ -144,6 +149,20 @@ function ArticleConversation({ link }: { link: string }) {
     const last = berichten
         .filter(m => m.rol === 'assistant')
         .at(-1);
+
+    // Haal optioneel beeldmateriaal op bij het laatste antwoord.
+    // Dit gebeurt onafhankelijk van de spraak en suggestievraag.
+    const visual = useVisual(
+        session?.session_id,
+        last?.spraak_id,
+        Boolean(
+            session?.fase === 'gesprek' &&
+            last &&
+            !busy &&
+            !pending &&
+            !session?.feedback
+        )
+    );
 
     // Oudere antwoorden blijven altijd zichtbaar.
     // Alleen het nieuwste antwoord wacht op de spraak.
@@ -192,8 +211,10 @@ function ArticleConversation({ link }: { link: string }) {
         fn: () => Promise<Session>,
         displayText?: string
     ) {
-        if (loading)
+        if (loading || requestActive.current)
             return;
+
+        requestActive.current = true;
 
         const version = requestVersion.current;
 
@@ -226,6 +247,8 @@ function ArticleConversation({ link }: { link: string }) {
             }
         }
         finally {
+            requestActive.current = false;
+
             if (version === requestVersion.current) {
                 setPending(undefined);
                 setBusy(false);
@@ -255,37 +278,22 @@ function ArticleConversation({ link }: { link: string }) {
     // Antwoordmogelijkheden van de interactieve vraag.
     const choices = session?.fase === 'spel'
         ? (
-            session.vraag?.soort === 'waar_niet_waar'
-                ? ['Waar', 'Niet waar']
-                : session.vraag?.opties
+            session.vraag?.soort === 'stelling'
+                ? ['Eens', 'Oneens']
+                : session.vraag?.soort === 'waar_niet_waar'
+                    ? ['Waar', 'Niet waar']
+                    : session.vraag?.opties
         )
         : undefined;
 
-    const options = choices?.length &&
-        !pending &&
-        !waitingForSpeech ? (
-        <div
-            className="quiz-options chat-quiz"
-            role="group"
-            aria-label="Kies je antwoord"
-        >
-            <p>Kies je antwoord</p>
+    // Toon de knoppen pas zodra de vraag zichtbaar is.
+    const visibleChoices = !loading && !pending
+        ? choices
+        : undefined;
 
-            {choices.map((o, i) => (
-                <Button
-                    key={o}
-                    variant="contained"
-                    disabled={loading}
-                    onClick={() => send(o)}
-                >
-                    <span className="quiz-letter">
-                        {String.fromCharCode(65 + i)}
-                    </span>
-                    {o}
-                </Button>
-            ))}
-        </div>
-    ) : undefined;
+    const isStatement =
+        session?.fase === 'spel' &&
+        session.vraag?.soort === 'stelling';
 
     return <>
         <Header
@@ -294,17 +302,49 @@ function ArticleConversation({ link }: { link: string }) {
                 article?.titel ||
                 'Nieuwsartikel'
             }
+            date={article?.datum}
             onMenu={openMenu}
         />
 
         <div className="article-grid">
-            <DigitalHuman
-                message={last}
-                voiceEnabled={settings.stemAan}
-                onSpeechStart={handleSpeechStart}
-                onSpeechEnd={handleSpeechEnd}
-                onSpeechError={handleSpeechError}
-            />
+            <section className="sam-column">
+                <DigitalHuman
+                    message={last}
+                    voiceEnabled={settings.stemAan}
+                    feedback={session?.feedback}
+                    choices={visibleChoices}
+                    statement={isStatement}
+                    visual={visual}
+                    onChoice={send}
+                    onSpeechStart={handleSpeechStart}
+                    onSpeechEnd={handleSpeechEnd}
+                    onSpeechError={handleSpeechError}
+                />
+
+                <QuickActions
+                    question={question}
+                    source={
+                        link.startsWith('https://nos.nl/')
+                            ? link
+                            : '#'
+                    }
+                    disabled={
+                        loading ||
+                        !session ||
+                        session.fase !== 'gesprek'
+                    }
+                    onSend={send}
+                    onOpinion={() =>
+                        session && void run(
+                            () => startInteraction(
+                                session.session_id,
+                                settings
+                            ),
+                            'Ik wil graag mijn mening geven over dit artikel.'
+                        )
+                    }
+                />
+            </section>
 
             <section className="conversation">
                 <Chat
@@ -314,7 +354,6 @@ function ArticleConversation({ link }: { link: string }) {
                             : visibleMessages
                     }
                     busy={loading}
-                    options={options}
                 />
 
                 {error && (
@@ -354,36 +393,13 @@ function ArticleConversation({ link }: { link: string }) {
                     </div>
                 )}
 
-                <QuickActions
-                    question={question}
-                    source={
-                        link.startsWith('https://nos.nl/')
-                            ? link
-                            : '#'
-                    }
-                    disabled={
-                        loading ||
-                        !session ||
-                        session.fase !== 'gesprek'
-                    }
-                    onSend={send}
-                    onOpinion={() =>
-                        session && void run(
-                            () => startInteraction(
-                                session.session_id,
-                                settings
-                            ),
-                            'Ik wil graag mijn mening geven over dit artikel.'
-                        )
-                    }
-                />
-
                 <ChatInput
                     onSend={send}
                     disabled={
                         loading ||
                         !session ||
-                        session.fase === 'klaar'
+                        session.fase === 'klaar' ||
+                        Boolean(choices?.length)
                     }
                 />
             </section>

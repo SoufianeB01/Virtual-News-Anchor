@@ -1,4 +1,7 @@
 import type { NewsArticle } from './news';
+
+export type QuizFeedback = 'goed' | 'fout';
+
 export interface Message {
     rol: 'assistant' | 'user';
     tekst: string;
@@ -12,6 +15,7 @@ export interface Message {
     audio_bezig?: boolean;
     bronnen?: [titel: string, url: string][];
 }
+
 export interface Session {
     session_id: string;
     fase: string;
@@ -20,6 +24,7 @@ export interface Session {
     berichten: Message[];
     suggestie?: string | null;
     volgend_artikel?: NewsArticle | null;
+    feedback?: QuizFeedback | null;
     vraag?: {
         soort: string;
         vraag?: string;
@@ -27,6 +32,7 @@ export interface Session {
         [key: string]: unknown;
     };
 }
+
 export interface Settings {
     stemAan: boolean;
     stem: string;

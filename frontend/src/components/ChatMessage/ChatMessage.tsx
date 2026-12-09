@@ -9,21 +9,35 @@ export default function ChatMessage({ message, children }: {
 }) {
     const sam = message.rol === 'assistant';
 
-    return <div className={'message ' + (sam ? 'sam-message' : 'user-message')}>
-        <div className="message-avatar">
-            {sam ? 'S' : <PersonOutline />}
+    return <div
+        className={'message ' + (sam ? 'sam-message' : 'user-message')}
+        aria-label={sam ? 'Sam' : 'Jij'}
+    >
+        <div className="message-avatar" aria-hidden="true">
+            {sam ? (
+            <img src="/images/samprofielfoto.png" alt="Sam" />
+        ) : (
+            <PersonOutline />
+        )}
         </div>
 
         <div className="message-bubble">
-            {sam && <strong>Sam</strong>}
-
             <p>
                 {message.tekst}
             </p>
 
             {!!message.bronnen?.length && <p className="message-sources">
                 Bronnen:
-                {message.bronnen.filter(([, url]) => /^https?:\/\//.test(url)).map(([titel, url]) => <a key={url} href={url} target="_blank" rel="noopener noreferrer">{titel}</a>)}
+                {message.bronnen
+                    .filter(([, url]) => /^https?:\/\//.test(url))
+                    .map(([titel, url]) => <a
+                        key={url}
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >
+                        {titel}
+                    </a>)}
             </p>}
 
             {children}

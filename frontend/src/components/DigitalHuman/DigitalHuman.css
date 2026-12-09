@@ -1,4 +1,5 @@
 .digital-human {
+    position: relative;
     min-width: 0;
 }
 
@@ -7,7 +8,8 @@
     background: #dddde5 url('/images/achtergrond.png') center / cover no-repeat;
     border-radius: var(--radius);
     overflow: hidden;
-    height: clamp(380px,68vh,720px);
+    height: clamp(380px, 68vh, 720px);
+    container-type: inline-size;
 }
 
 .avatar-panel iframe {
@@ -17,44 +19,344 @@
     display: block;
 }
 
-.avatar-panel .replay {
+.play-control {
     position: absolute;
-    bottom: 14px;
-    left: 4%;
-    width: 92%;
-    background: #303038dc;
-    color: white;
-    justify-content: flex-start;
-    padding: 12px;
-    border-radius: 14px;
+    bottom: 16px;
+    left: 16px;
+    z-index: 5;
 }
 
-.avatar-panel .replay:disabled {
-    color: #ddd;
+.play-control > span {
+    display: inline-flex;
+}
+
+.avatar-panel .replay {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 12px;
+    background: #303038dc;
+    color: white;
+    transition: background .2s ease;
+}
+
+.avatar-panel .replay:hover {
+    background: #25252df5;
+}
+
+.avatar-panel .replay svg {
+    font-size: 27px;
+}
+
+.avatar-panel .replay.Mui-disabled {
+    background: #303038dc;
+    color: #ffffff80;
+}
+
+.avatar-panel .replay.playing {
+    background: #303038dc;
+    color: white;
+}
+
+.avatar-panel .replay.playing svg {
+    animation: speaking-pulse 1s ease-in-out infinite;
+}
+
+@keyframes speaking-pulse {
+    0%, 100% {
+        opacity: .65;
+        transform: scale(.85);
+    }
+
+    50% {
+        opacity: 1;
+        transform: scale(1.1);
+    }
 }
 
 .ai-label {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    z-index: 5;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
-    background: var(--bubble);
+    background: #303038dc;
+    color: white;
     border-radius: 24px;
-    width: max-content;
-    max-width: 100%;
-    padding: 10px 14px;
-    margin: 10px auto;
+    width: fit-content;
+    max-width: calc(100% - 32px);
+    padding: 8px 12px;
+    margin: 0;
 }
 
 .ai-label b {
     color: var(--primary);
+    background: white;
     border: 2px solid #d8c4ef;
     border-radius: 20px;
     padding: 1px 8px;
 }
 
-@media (max-width:760px) {
+.ai-label .MuiIconButton-root {
+    color: white;
+}
+
+/* Antwoordknoppen rechts naast Sam */
+
+.avatar-choices {
+    position: absolute;
+    top: 76px;
+    right: 16px;
+    bottom: 78px;
+    width: 30%;
+    max-width: 260px;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    overflow-y: auto;
+    pointer-events: auto;
+    z-index: 3;
+}
+
+.avatar-choices .avatar-choice {
+    position: static;
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    flex-shrink: 0;
+    padding: 12px;
+    border-radius: 12px;
+    background: #fffffff2;
+    color: #25202d;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+    text-align: left;
+    text-transform: none;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+    box-shadow: 0 3px 12px #00000015;
+    transition: background .2s ease;
+}
+
+.avatar-choices .avatar-choice:hover {
+    background: #ede3fa;
+}
+
+.avatar-choices .avatar-choice:focus-visible {
+    outline: 3px solid white;
+    outline-offset: -3px;
+}
+
+.avatar-choice > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.choice-letter {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+    border-radius: 8px;
+    background: #ede3fa;
+    color: var(--primary);
+    font-weight: 600;
+}
+
+/* Eens/Oneens en Waar/Niet waar */
+
+.two-choices .avatar-choice {
+    justify-content: center;
+    text-align: center;
+    font-size: 16px;
+}
+
+/* Groene vink en rood kruis */
+
+.avatar-feedback {
+    position: absolute;
+    top: 20px;
+    right: 24px;
+    display: grid;
+    place-items: center;
+    width: 100px;
+    height: 100px;
+    z-index: 4;
+    pointer-events: none;
+    border-radius: 50%;
+    animation: feedback-appear .25s ease-out;
+}
+
+.avatar-feedback svg {
+    font-size: 80px;
+}
+
+.avatar-feedback.goed {
+    background: #dcfce7ed;
+    color: #15803d;
+}
+
+.avatar-feedback.fout {
+    background: #fee2e2ed;
+    color: #b91c1c;
+}
+
+@keyframes feedback-appear {
+    from {
+        opacity: 0;
+        transform: scale(.8);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Compacte avatarframes */
+
+@container (max-width: 700px) {
+    .avatar-choices {
+        right: 10px;
+        gap: 6px;
+    }
+
+    .avatar-choices .avatar-choice {
+        font-size: 13px;
+        padding: 10px;
+        gap: 6px;
+    }
+
+    .choice-letter {
+        width: 22px;
+        height: 22px;
+    }
+}
+
+@container (max-width: 520px) {
+    .avatar-choices {
+        position: relative;
+        inset: auto;
+        width: 100%;
+        max-width: none;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px;
+        box-sizing: border-box;
+        overflow: visible;
+    }
+
+    .avatar-choices .avatar-choice {
+        width: 100%;
+        min-height: 48px;
+    }
+
+    .avatar-feedback {
+        width: 60px;
+        height: 60px;
+        top: 10px;
+        right: 10px;
+    }
+
+    .avatar-feedback svg {
+        font-size: 48px;
+    }
+}
+
+.avatar-panel:has(.avatar-choices) {
+    min-height: 300px;
+}
+
+@media (min-width: 761px) {
+    .avatar-panel:has(.avatar-choices) {
+        min-height: 380px;
+    }
+}
+
+/* Plaats de knoppen onder Sam bij een smal avatarframe. */
+
+.avatar-panel:has(.avatar-choices) {
+    height: clamp(380px, 68vh, 720px);
+}
+
+@container (max-width: 520px) {
+    .avatar-panel:has(.avatar-choices) iframe {
+        height: 260px;
+    }
+
+    .avatar-panel:has(.avatar-choices) .play-control {
+        top: 206px;
+        bottom: auto;
+    }
+}
+
+.digital-human:has(.avatar-choices) .avatar-panel {
+    overflow-y: auto;
+}
+
+@media (max-width: 760px) {
     .avatar-panel {
         height: 250px;
+    }
+
+    .digital-human .avatar-panel:has(.avatar-choices) {
+        height: auto;
+        flex: none;
+    }
+
+    .avatar-panel:has(.avatar-choices) iframe {
+        height: 260px;
+    }
+
+    .avatar-choices {
+        position: relative;
+        inset: auto;
+        width: 100%;
+        max-width: none;
+        padding: 10px;
+        box-sizing: border-box;
+        overflow: visible;
+    }
+
+    .ai-label {
+        top: 10px;
+        left: 10px;
+        gap: 6px;
+        padding: 6px 10px;
+        font-size: 12px;
+    }
+
+    .play-control {
+        bottom: 10px;
+        left: 10px;
+    }
+
+    .avatar-panel:has(.avatar-choices) .play-control {
+        top: 206px;
+        bottom: auto;
+    }
+
+    .avatar-panel .replay {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .avatar-panel .replay.playing svg,
+    .avatar-feedback {
+        animation: none;
     }
 }
