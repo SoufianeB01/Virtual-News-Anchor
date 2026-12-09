@@ -1,13 +1,24 @@
-import { useEffect, useState, useRef } from 'react';
-import { IconButton, Popover, Tooltip } from '@mui/material';
-import { PlayArrow, InfoOutlined, GraphicEq } from '@mui/icons-material';
+import { useEffect, useState, useRef, useCallback } from 'react';
+import { Button, IconButton, Popover, Tooltip } from '@mui/material';
+import {
+    PlayArrow,
+    InfoOutlined,
+    GraphicEq,
+    CheckCircleOutlined,
+    CancelOutlined
+} from '@mui/icons-material';
 import { useTalkingHead } from '../../hooks/useTalkingHead';
-import type { Message } from '../../types/chat';
+import type { Message, QuizFeedback } from '../../types/chat';
 import './DigitalHuman.css';
 
 type DigitalHumanProps = {
     message?: Message;
     voiceEnabled?: boolean;
+    greeting?: boolean;
+    feedback?: QuizFeedback | null;
+    choices?: string[];
+    statement?: boolean;
+    onChoice?: (choice: string) => void;
     onSpeechStart?: (id: number) => void;
     onSpeechEnd?: (id: number) => void;
     onSpeechError?: (id: number) => void;
@@ -16,17 +27,99 @@ type DigitalHumanProps = {
 export default function DigitalHuman({
     message,
     voiceEnabled = true,
+    greeting = false,
+    feedback,
+    choices,
+    statement = false,
+    onChoice,
     onSpeechStart,
     onSpeechEnd,
     onSpeechError
 }: DigitalHumanProps) {
     const [anchor, setAnchor] = useState<HTMLElement | null>(null);
     const [speaking, setSpeaking] = useState(false);
+    const [visibleFeedback, setVisibleFeedback] =
+        useState<QuizFeedback | null>(null);
 
     const { frame, ready, setReady, speak, stop } = useTalkingHead();
 
     const lastSpokenId = useRef<number | null>(null);
     const activeSpeechId = useRef<number | null>(null);
+    const greeted = useRef(false);
+
+    const lastFeedbackId = useRef<number | null>(null);
+    const feedbackTimer = useRef<number | undefined>(undefined);
+
+    const playGesture = useCallback((gesture: string, duration: number) => {
+        frame.current?.contentWindow?.postMessage({
+            type: 'sam-gesture',
+            gebaar: gesture,
+            duur: duration,
+            spiegel: false
+        }, location.origin);
+    }, [frame]);
+
+    const stopGesture = useCallback(() => {
+        frame.current?.contentWindow?.postMessage({
+            type: 'sam-stop-gesture'
+        }, location.origin);
+    }, [frame]);
+
+    // Begroet de gebruiker eenmalig.
+    const playGreeting = useCallback(() => {
+        if (!greeting || greeted.current)
+            return;
+
+        if (!frame.current?.contentWindow)
+            return;
+
+        greeted.current = true;
+        playGesture('handup', 2);
+    }, [greeting, frame, playGesture]);
+
+    // Toon feedback slechts eenmaal per antwoord.
+    const playFeedback = useCallback(() => {
+        if (!feedback || !message)
+            return;
+
+        if (lastFeedbackId.current === message.spraak_id)
+            return;
+
+        lastFeedbackId.current = message.spraak_id;
+
+        window.clearTimeout(feedbackTimer.current);
+
+        stopGesture();
+        setVisibleFeedback(feedback);
+
+        playGesture(
+            feedback === 'goed' ? 'thumbup' : 'thumbdown',
+            3
+        );
+
+        feedbackTimer.current = window.setTimeout(() => {
+            setVisibleFeedback(null);
+        }, 3500);
+
+    }, [feedback, message, playGesture, stopGesture]);
+
+    // Verwijder oude feedback bij een nieuw bericht.
+    useEffect(() => {
+        window.clearTimeout(feedbackTimer.current);
+        setVisibleFeedback(null);
+
+        return () => {
+            window.clearTimeout(feedbackTimer.current);
+        };
+    }, [message?.spraak_id]);
+
+    // Begroeting en feedback werken ook zonder geluid.
+    useEffect(() => {
+        if (ready && !voiceEnabled) {
+            playGreeting();
+            playFeedback();
+        }
+    }, [ready, voiceEnabled, playGreeting, playFeedback]);
 
     // Ontvang de afspeelstatus vanuit TalkingHead.
     useEffect(() => {
@@ -43,11 +136,17 @@ export default function DigitalHuman({
                 return;
             }
 
-            if (data?.spraak_id !== activeSpeechId.current)
-                return;
+            if (
+                activeSpeechId.current === null ||
+                data?.spraak_id !== activeSpeechId.current
+            ) return;
 
             if (data.type === 'sam-speaking') {
                 setSpeaking(true);
+
+                playGreeting();
+                playFeedback();
+
                 onSpeechStart?.(data.spraak_id);
             }
 
@@ -58,6 +157,10 @@ export default function DigitalHuman({
 
             if (data.type === 'sam-speech-error') {
                 setSpeaking(false);
+
+                playGreeting();
+                playFeedback();
+
                 onSpeechError?.(data.spraak_id);
             }
         }
@@ -70,6 +173,8 @@ export default function DigitalHuman({
     }, [
         frame,
         setReady,
+        playGreeting,
+        playFeedback,
         onSpeechStart,
         onSpeechEnd,
         onSpeechError
@@ -114,6 +219,29 @@ export default function DigitalHuman({
         onSpeechStart
     ]);
 
+    const hasChoices = Boolean(choices?.length);
+
+    // Houd de schouderophaalhouding aan zolang
+    // de stelling zichtbaar is.
+    // Quizfeedback heeft voorrang.
+    useEffect(() => {
+        if (!ready || !statement || !hasChoices || visibleFeedback)
+            return;
+
+        playGesture('shrug', 3600);
+
+        return () => {
+            stopGesture();
+        };
+    }, [
+        ready,
+        statement,
+        hasChoices,
+        visibleFeedback,
+        playGesture,
+        stopGesture
+    ]);
+
     function replay() {
         if (!message || !ready || !voiceEnabled || speaking)
             return;
@@ -122,6 +250,14 @@ export default function DigitalHuman({
         setSpeaking(false);
 
         speak(message);
+    }
+
+    function choose(choice: string) {
+        window.clearTimeout(feedbackTimer.current);
+        setVisibleFeedback(null);
+        stopGesture();
+
+        onChoice?.(choice);
     }
 
     return (
@@ -133,6 +269,55 @@ export default function DigitalHuman({
                     src="/talkinghead/avatar.html"
                     allow="autoplay"
                 />
+
+                {visibleFeedback && (
+                    <div
+                        className={`avatar-feedback ${visibleFeedback}`}
+                        role="status"
+                        aria-label={
+                            visibleFeedback === 'goed'
+                                ? 'Goed antwoord'
+                                : 'Fout antwoord'
+                        }
+                    >
+                        {visibleFeedback === 'goed'
+                            ? <CheckCircleOutlined />
+                            : <CancelOutlined />
+                        }
+                    </div>
+                )}
+
+                {hasChoices && !visibleFeedback && (
+                    <div
+                        className={
+                            `avatar-choices ${
+                                choices?.length === 2
+                                    ? 'two-choices'
+                                    : choices?.length === 4
+                                        ? 'four-choices'
+                                        : 'other-choices'
+                            }`
+                        }
+                        role="group"
+                        aria-label="Kies je antwoord"
+                    >
+                        {choices?.map((choice, index) => (
+                            <Button
+                                key={`${index}-${choice}`}
+                                className={`avatar-choice choice-${index}`}
+                                onClick={() => choose(choice)}
+                            >
+                                {choices.length > 2 && (
+                                    <span className="choice-letter">
+                                        {String.fromCharCode(65 + index)}
+                                    </span>
+                                )}
+
+                                <span>{choice}</span>
+                            </Button>
+                        ))}
+                    </div>
+                )}
 
                 <div className="play-control">
                     <Tooltip

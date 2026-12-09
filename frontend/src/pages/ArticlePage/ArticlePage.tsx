@@ -42,6 +42,7 @@ function ArticleConversation({ link }: { link: string }) {
     const [error, setError] = useState('');
 
     const requestVersion = useRef(0);
+    const requestActive = useRef(false);
 
     // Antwoorden worden zichtbaar zodra de spraak begint.
     const [visibleSpeechIds, setVisibleSpeechIds] =
@@ -114,6 +115,7 @@ function ArticleConversation({ link }: { link: string }) {
 
         return () => {
             active = false;
+            requestVersion.current++;
         };
     }, [link]);
 
@@ -192,8 +194,10 @@ function ArticleConversation({ link }: { link: string }) {
         fn: () => Promise<Session>,
         displayText?: string
     ) {
-        if (loading)
+        if (loading || requestActive.current)
             return;
+
+        requestActive.current = true;
 
         const version = requestVersion.current;
 
@@ -226,6 +230,8 @@ function ArticleConversation({ link }: { link: string }) {
             }
         }
         finally {
+            requestActive.current = false;
+
             if (version === requestVersion.current) {
                 setPending(undefined);
                 setBusy(false);
@@ -255,37 +261,22 @@ function ArticleConversation({ link }: { link: string }) {
     // Antwoordmogelijkheden van de interactieve vraag.
     const choices = session?.fase === 'spel'
         ? (
-            session.vraag?.soort === 'waar_niet_waar'
-                ? ['Waar', 'Niet waar']
-                : session.vraag?.opties
+            session.vraag?.soort === 'stelling'
+                ? ['Eens', 'Oneens']
+                : session.vraag?.soort === 'waar_niet_waar'
+                    ? ['Waar', 'Niet waar']
+                    : session.vraag?.opties
         )
         : undefined;
 
-    const options = choices?.length &&
-        !pending &&
-        !waitingForSpeech ? (
-        <div
-            className="quiz-options chat-quiz"
-            role="group"
-            aria-label="Kies je antwoord"
-        >
-            <p>Kies je antwoord</p>
+    // Toon de knoppen pas zodra de vraag zichtbaar is.
+    const visibleChoices = !loading && !pending
+        ? choices
+        : undefined;
 
-            {choices.map((o, i) => (
-                <Button
-                    key={o}
-                    variant="contained"
-                    disabled={loading}
-                    onClick={() => send(o)}
-                >
-                    <span className="quiz-letter">
-                        {String.fromCharCode(65 + i)}
-                    </span>
-                    {o}
-                </Button>
-            ))}
-        </div>
-    ) : undefined;
+    const isStatement =
+        session?.fase === 'spel' &&
+        session.vraag?.soort === 'stelling';
 
     return <>
         <Header
@@ -298,12 +289,15 @@ function ArticleConversation({ link }: { link: string }) {
             onMenu={openMenu}
         />
 
-
         <div className="article-grid">
             <section className="sam-column">
                 <DigitalHuman
                     message={last}
                     voiceEnabled={settings.stemAan}
+                    feedback={session?.feedback}
+                    choices={visibleChoices}
+                    statement={isStatement}
+                    onChoice={send}
                     onSpeechStart={handleSpeechStart}
                     onSpeechEnd={handleSpeechEnd}
                     onSpeechError={handleSpeechError}
@@ -342,7 +336,6 @@ function ArticleConversation({ link }: { link: string }) {
                             : visibleMessages
                     }
                     busy={loading}
-                    options={options}
                 />
 
                 {error && (
@@ -387,7 +380,8 @@ function ArticleConversation({ link }: { link: string }) {
                     disabled={
                         loading ||
                         !session ||
-                        session.fase === 'klaar'
+                        session.fase === 'klaar' ||
+                        Boolean(choices?.length)
                     }
                 />
             </section>

@@ -41,6 +41,7 @@ export default function HomePage() {
             <DigitalHuman
                 message={welcomeMessage}
                 voiceEnabled={settings.stemAan}
+                greeting
             />
 
             <section className="home-news">
