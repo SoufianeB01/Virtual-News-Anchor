@@ -1,4 +1,3 @@
-
 <!doctype html>
 <html lang="nl">
 <head>
@@ -51,6 +50,50 @@
     font-size: 15px;
     cursor: pointer;
   }
+
+  /* Tijdelijk testpaneel. */
+  #testpaneel {
+  position: absolute;
+  bottom: 80px;
+  left: 10px;
+  right: 10px;
+  z-index: 9999;
+  font-size: 11px;
+}
+
+#testpaneel-inhoud {
+  margin-bottom: 6px;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  color: #222;
+  max-height: 22vh;
+  overflow-y: auto;
+}
+
+
+  #testpaneel button {
+    padding: 6px 10px;
+    cursor: pointer;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    background: white;
+    color: #222;
+    font-size: 12px;
+  }
+
+  #testpaneel button:hover {
+    background: #e8e8e8;
+  }
+
+  .testgroep {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+    margin-bottom: 12px;
+  }
 </style>
 
 <script type="importmap">
@@ -71,7 +114,6 @@
 <button id="start">Geluid inschakelen</button>
 
 <script type="module">
-
 import { TalkingHead } from "talkinghead";
 import { LipsyncNl } from "./lipsync_nl.mjs";
 import { initialiseerLipsync } from "./audio_lipsync.mjs";
@@ -80,6 +122,10 @@ const status = document.getElementById("status");
 const knop = document.getElementById("start");
 
 const WS_URL = "ws://localhost:8000/ws/speech";
+
+// Zet op false om het testpaneel te verbergen.
+const TEST_MODUS = false;
+const STANDAARD_EMOTIE = "happy";
 
 let head = null;
 let socket = null;
@@ -93,6 +139,344 @@ function stuurEvent(type, data = {}) {
     type,
     ...data
   }, location.origin);
+}
+
+// Tijdelijk testpaneel voor emoties en handgebaren.
+function maakTestpaneel(head) {
+  const paneel = document.createElement("div");
+  paneel.id = "testpaneel";
+
+  const inhoud = document.createElement("div");
+  inhoud.id = "testpaneel-inhoud";
+  inhoud.hidden = true;
+
+  let emotieTimer = null;
+  let spiegelGebaar = false;
+
+  function maakKnop(tekst, actie) {
+    const button = document.createElement("button");
+
+    button.textContent = tekst;
+
+    button.addEventListener("click", () => {
+      try {
+        actie();
+      } catch (error) {
+        console.error("[Testpaneel]", error);
+      }
+    });
+
+    return button;
+  }
+
+  function maakGroep(titel) {
+    const label = document.createElement("strong");
+    label.textContent = titel;
+
+    const groep = document.createElement("div");
+    groep.className = "testgroep";
+
+    inhoud.append(label, groep);
+
+    return groep;
+  }
+
+  function stopEmotieTimer() {
+    if (emotieTimer !== null) {
+      clearTimeout(emotieTimer);
+      emotieTimer = null;
+    }
+  }
+
+  const toggle = maakKnop("Testpaneel openen", () => {
+    inhoud.hidden = !inhoud.hidden;
+
+    toggle.textContent = inhoud.hidden
+      ? "Testpaneel openen"
+      : "Testpaneel sluiten";
+  });
+
+  paneel.append(inhoud, toggle);
+
+  // Alle beschikbare emoties.
+  const emoties = maakGroep("Emoties");
+
+  for (const emotie of head.getMoodNames()) {
+    emoties.appendChild(
+      maakKnop(emotie, () => {
+        stopEmotieTimer();
+        head.setMood(emotie);
+
+        console.log("[Sam] Emotie:", emotie);
+      })
+    );
+  }
+
+  // Tijdelijke gezichtsuitdrukkingen.
+  const tijdelijk = maakGroep("Tijdelijke emoties");
+
+  function tijdelijkeEmotie(emotie, duur) {
+    stopEmotieTimer();
+
+    head.setMood(emotie);
+
+    emotieTimer = setTimeout(() => {
+      head.setMood(STANDAARD_EMOTIE);
+      emotieTimer = null;
+    }, duur);
+  }
+
+  tijdelijk.append(
+    maakKnop("Glimlach 2 sec", () => {
+      tijdelijkeEmotie("happy", 2000);
+    }),
+
+    maakKnop("Glimlach 4 sec", () => {
+      tijdelijkeEmotie("happy", 4000);
+    }),
+
+    maakKnop("Meelevend 3 sec", () => {
+      tijdelijkeEmotie("sad", 3000);
+    })
+  );
+
+  // Alle beschikbare handgebaren.
+  const gebaren = maakGroep("Handgebaren");
+
+  for (const gebaar of Object.keys(head.gestureTemplates)) {
+    gebaren.appendChild(
+      maakKnop(gebaar, () => {
+        head.playGesture(
+          gebaar,
+          2,
+          spiegelGebaar,
+          500
+        );
+
+        console.log("[Sam] Gebaar:", gebaar);
+      })
+    );
+  }
+
+  const gebaarOpties = maakGroep("Gebaarinstellingen");
+
+  const spiegelKnop = maakKnop(
+    "Spiegelen: uit",
+    () => {
+      spiegelGebaar = !spiegelGebaar;
+
+      spiegelKnop.textContent = spiegelGebaar
+        ? "Spiegelen: aan"
+        : "Spiegelen: uit";
+    }
+  );
+
+  gebaarOpties.append(
+    spiegelKnop,
+
+    maakKnop("Stop gebaar", () => {
+      head.stopGesture(500);
+    })
+  );
+
+  // Camerastanden testen.
+  const camera = maakGroep("Camera");
+
+  for (const view of head.getViewNames()) {
+    camera.appendChild(
+      maakKnop(view, () => {
+        head.setView(view);
+
+        console.log("[Sam] Camera:", view);
+      })
+    );
+  }
+
+  // Herstel de oorspronkelijke houding.
+  const acties = maakGroep("Acties");
+
+  acties.append(
+    maakKnop("Reset alles", () => {
+      stopEmotieTimer();
+
+      head.stopGesture(500);
+      head.setMood(STANDAARD_EMOTIE);
+      head.setView("upper");
+
+      head.poseName = "straight";
+
+      head.setPoseFromTemplate(
+        head.poseTemplates.straight,
+        500
+      );
+
+      head.lookAtCamera(500);
+    })
+  );
+
+  document.body.appendChild(paneel);
+
+  window.addEventListener(
+    "pagehide",
+    stopEmotieTimer
+  );
+}
+
+// Configureer de houding en gezichtsuitdrukking van Sam.
+function configureerHouding(head) {
+  const neutral = head.animMoods.neutral;
+
+  // Een alerte en vriendelijke neutrale gezichtsuitdrukking.
+  Object.assign(neutral.baseline, {
+    eyeWideLeft: 0.12,
+    eyeWideRight: 0.12,
+
+    eyeSquintLeft: 0,
+    eyeSquintRight: 0,
+
+    browInnerUp: 0.08,
+    browOuterUpLeft: 0.08,
+    browOuterUpRight: 0.08,
+
+    browDownLeft: 0,
+    browDownRight: 0,
+
+    mouthSmile: 0.08,
+
+    eyesLookDown: 0
+  });
+
+  // Verminder overdreven willekeurige gezichtsbewegingen.
+  for (const animatie of neutral.anims) {
+    if (!animatie.vs) continue;
+
+    if (animatie.vs.eyeSquintLeft) {
+      animatie.vs.eyeSquintLeft = [[0, 0.03, 2]];
+    }
+
+    if (animatie.vs.eyeSquintRight) {
+      animatie.vs.eyeSquintRight = [[0, 0.03, 2]];
+    }
+
+    if (animatie.vs.browInnerUp) {
+      animatie.vs.browInnerUp = [[0.03, 0.15, 2]];
+    }
+
+    if (animatie.vs.browOuterUpLeft) {
+      animatie.vs.browOuterUpLeft = [[0.03, 0.12, 2]];
+    }
+
+    if (animatie.vs.browOuterUpRight) {
+      animatie.vs.browOuterUpRight = [[0.03, 0.12, 2]];
+    }
+
+    // Verminder willekeurig trekken met de mond.
+    if (animatie.name === "mouth") {
+      for (const naam of Object.keys(animatie.vs)) {
+        animatie.vs[naam] = [[0, 0.05, 2]];
+      }
+    }
+  }
+
+  // Natuurlijk knipperen met 5 tot 7 seconden tussenruimte.
+  // Geen dubbele knipperanimaties.
+  const blink = head.animTemplateBlink;
+
+  if (blink) {
+    blink.alt = [
+      {
+        p: 1,
+        delay: [5000, 7000],
+        dt: [60, [40, 90], 90],
+        vs: {
+          eyeBlinkLeft: [1, 1, 0],
+          eyeBlinkRight: [1, 1, 0]
+        }
+      }
+    ];
+  }
+
+  // Voorkom halfgesloten ogen door neerwaarts kijken.
+  // Normale knipperanimaties blijven behouden.
+  head.mtLimits.eyeBlinkLeft = value => {
+    const gesloten = head.mtAvatar.eyesClosed?.applied ?? 0;
+    return Math.max(0, value - gesloten);
+  };
+
+  head.mtLimits.eyeBlinkRight = value => {
+    const gesloten = head.mtAvatar.eyesClosed?.applied ?? 0;
+    return Math.max(0, value - gesloten);
+  };
+}
+
+// Houd Sam recht naar de gebruiker gericht.
+function configureerOogcontact(head) {
+  const neutral = head.animMoods.neutral;
+
+  // Houd de blik tijdens idle en spreken op de camera.
+  for (const fase of ["idle", "speaking"]) {
+    const ogen = head.animTemplateEyes[fase];
+
+    if (ogen) {
+      ogen.alt = [
+        {
+          p: 1,
+          delay: 0,
+          dt: [200, 3000],
+          vs: {
+            eyeContact: [1, 1],
+            headMove: [0, 0]
+          }
+        }
+      ];
+    }
+  }
+
+  // Voorkom willekeurige lichaamsrotaties.
+  const hoofdAnimatie = neutral.anims.find(
+    animatie => animatie.name === "head"
+  );
+
+  if (hoofdAnimatie) {
+    hoofdAnimatie.idle = {
+      delay: [1000, 3000],
+      dt: [[1500, 4000]],
+      vs: {
+        bodyRotateX: [0],
+        bodyRotateY: [0],
+        bodyRotateZ: [0]
+      }
+    };
+
+    // Minimale natuurlijke beweging tijdens het spreken.
+    hoofdAnimatie.speaking = {
+      dt: [[1000, 2000]],
+      vs: {
+        bodyRotateX: [[-0.01, 0.01]],
+        bodyRotateY: [0],
+        bodyRotateZ: [0]
+      }
+    };
+  }
+
+  // Gebruik uitsluitend de rechte lichaamshouding.
+  function vervangPoses(animatie) {
+    if (!animatie || typeof animatie !== "object") return;
+
+    if (animatie.vs?.pose) {
+      animatie.vs.pose = ["straight"];
+    }
+
+    for (const waarde of Object.values(animatie)) {
+      if (waarde && typeof waarde === "object") {
+        vervangPoses(waarde);
+      }
+    }
+  }
+
+  for (const animatie of neutral.anims) {
+    vervangPoses(animatie);
+  }
 }
 
 // Versterk de bestaande visemes van Sam.
@@ -140,9 +524,38 @@ try {
     {
       lipsyncModules: [],
       lipsyncLang: "nl",
-      cameraView: "upper"
+      cameraView: "upper",
+
+      // Continu oogcontact tijdens het wachten.
+      avatarIdleEyeContact: 1.0,
+      avatarIdleHeadMove: 0.0,
+
+      // Continu oogcontact tijdens het spreken.
+      avatarSpeakingEyeContact: 1.0,
+      avatarSpeakingHeadMove: 0.0,
+
+      avatarIgnoreCamera: false
     }
   );
+
+  // Configureer de houding voordat de avatar wordt geladen.
+  configureerHouding(head);
+  configureerOogcontact(head);
+
+  // Behoud de vrolijke expressie, maar gebruik de rustige neutrale animaties.
+  const neutral = head.animMoods.neutral;
+  const happy = head.animMoods.happy;
+  happy.anims = neutral.anims;
+  happy.baseline = {
+    ...neutral.baseline,
+    ...happy.baseline,
+    eyesLookDown: 0,
+    eyeContact: 1,
+    headMove: 0,
+    bodyRotateX: 0,
+    bodyRotateY: 0,
+    bodyRotateZ: 0
+  };
 
   head.lipsync["nl"] = new LipsyncNl();
 
@@ -152,16 +565,34 @@ try {
       location.origin
     ).href,
     body: "M",
-    avatarMood: "neutral",
+    avatarMood: STANDAARD_EMOTIE,
     lipsyncLang: "nl"
   });
+
+  // Begin met een rechte, frontale lichaamshouding.
+  head.poseName = "straight";
+  head.setPoseFromTemplate(
+    head.poseTemplates.straight,
+    500
+  );
+
+  head.lookAtCamera(500);
 
   versterkMond(head, 1.8);
 
   try {
-      await initialiseerLipsync(head);
+    await initialiseerLipsync(head);
   } catch (error) {
-      console.error("Audiogestuurde lipsync mislukt:", error);
+    console.error("Audiogestuurde lipsync mislukt:", error);
+  }
+
+  // Tijdelijk testpaneel activeren.
+  if (TEST_MODUS) {
+    try {
+      maakTestpaneel(head);
+    } catch (error) {
+      console.error("Testpaneel kon niet laden:", error);
+    }
   }
 
   status.remove();
