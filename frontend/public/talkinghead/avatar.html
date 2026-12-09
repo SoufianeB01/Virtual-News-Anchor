@@ -1,18 +1,56 @@
+
 <!doctype html>
-<html>
+<html lang="nl">
 <head>
 <meta charset="utf-8">
 
 <style>
-  html, body { width:100%; height:100%; overflow:hidden; }
-  #avatar { overflow:hidden; position:relative; }
-  #avatar canvas { display:block; }
-  body { margin: 0; font-family: sans-serif; background: transparent; }
-  #avatar { width: 100%; height: 100%; }
-  #status { position: absolute; top: 45%; left: 0; right: 0; text-align: center; color: #888; }
-  #start { display: none; position: absolute; bottom: 80px; left: 50%; transform: translateX(-50%);
-           padding: 10px 18px; border: none; border-radius: 20px; background: #6927b5; color: white;
-           font-size: 15px; cursor: pointer; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body {
+    margin: 0;
+    font-family: sans-serif;
+    background: transparent;
+  }
+
+  #avatar {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    position: relative;
+  }
+
+  #avatar canvas {
+    display: block;
+  }
+
+  #status {
+    position: absolute;
+    top: 45%;
+    left: 0;
+    right: 0;
+    text-align: center;
+    color: #888;
+  }
+
+  #start {
+    display: none;
+    position: absolute;
+    bottom: 80px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 10px 18px;
+    border: none;
+    border-radius: 20px;
+    background: #6927b5;
+    color: white;
+    font-size: 15px;
+    cursor: pointer;
+  }
 </style>
 
 <script type="importmap">
@@ -36,18 +74,28 @@
 
 import { TalkingHead } from "talkinghead";
 import { LipsyncNl } from "./lipsync_nl.mjs";
-
-// Nieuwe antwoorden komen binnen via postMessage.
+import { initialiseerLipsync } from "./audio_lipsync.mjs";
 
 const status = document.getElementById("status");
 const knop = document.getElementById("start");
 
+const WS_URL = "ws://localhost:8000/ws/speech";
+
 let head = null;
+let socket = null;
 let wachtendeSpraak = null;
 let afspeelId = 0;
+let streamActief = false;
 
-// TalkingHead zet een mondvorm maximaal op 100%, en de mondvormen van deze avatar zijn subtiel.
-// Daarom maken we de mondvormen (visemes) zelf groter: elke verschuiving van het gezicht keer factor.
+// Communicatie met React.
+function stuurEvent(type, data = {}) {
+  window.parent.postMessage({
+    type,
+    ...data
+  }, location.origin);
+}
+
+// Versterk de bestaande visemes van Sam.
 function versterkMond(head, factor) {
   if (!factor || factor === 1) return;
 
@@ -60,10 +108,17 @@ function versterkMond(head, factor) {
 
     let aangepast = false;
 
-    for (const [naam, index] of Object.entries(mesh.morphTargetDictionary)) {
+    for (const [naam, index] of Object.entries(
+      mesh.morphTargetDictionary
+    )) {
       const attr = posities[index];
 
-      if (!attr || !naam.startsWith("viseme_") || naam === "viseme_sil" || gedaan.has(attr)) continue;
+      if (
+        !attr ||
+        !naam.startsWith("viseme_") ||
+        naam === "viseme_sil" ||
+        gedaan.has(attr)
+      ) continue;
 
       for (let i = 0; i < attr.array.length; i++) {
         attr.array[i] *= factor;
@@ -74,31 +129,28 @@ function versterkMond(head, factor) {
       aangepast = true;
     }
 
-    // Geometrie opnieuw naar de videokaart sturen, anders blijven de oude mondvormen staan.
     if (aangepast) mesh.geometry.dispose();
   }
 }
 
-// Het avatarbestand wordt door Vite geserveerd.
-let basis = document.baseURI;
-
+// Avatar initialiseren.
 try {
-  basis = window.parent.location.href;
-} catch (e) {}
-
-const avatarUrl = new URL("/models/sam_visemes_fixed.glb", basis).href;
-
-try {
-  head = new TalkingHead(document.getElementById("avatar"), {
-    lipsyncModules: [],
-    lipsyncLang: "nl",
-    cameraView: "upper"
-  });
+  head = new TalkingHead(
+    document.getElementById("avatar"),
+    {
+      lipsyncModules: [],
+      lipsyncLang: "nl",
+      cameraView: "upper"
+    }
+  );
 
   head.lipsync["nl"] = new LipsyncNl();
 
   await head.showAvatar({
-    url: avatarUrl,
+    url: new URL(
+      "/models/sam_visemes_fixed.glb",
+      location.origin
+    ).href,
     body: "M",
     avatarMood: "neutral",
     lipsyncLang: "nl"
@@ -106,31 +158,55 @@ try {
 
   versterkMond(head, 1.8);
 
+  try {
+      await initialiseerLipsync(head);
+  } catch (error) {
+      console.error("Audiogestuurde lipsync mislukt:", error);
+  }
+
   status.remove();
 
-  window.parent.postMessage({
-    type: "sam-ready"
-  }, location.origin);
+  stuurEvent("sam-ready");
 
-} catch (e) {
-  console.error(e);
-
+} catch (error) {
+  console.error(error);
   head = null;
-  status.textContent = "De digitale nieuwslezer kon niet laden.";
+
+  status.textContent =
+    "De digitale nieuwslezer kon niet laden.";
 }
 
-// Speel geluid en lipsync altijd gezamenlijk af via TalkingHead.
-async function speelSpraak(spraak) {
-  if (!head || !spraak?.audio) return;
+// Stop de huidige spraak en WebSocket.
+function stopSpraak() {
+  afspeelId++;
 
-  const huidigId = ++afspeelId;
+  if (socket) {
+    socket.close();
+    socket = null;
+  }
+
+  if (head && streamActief) {
+    head.streamStop();
+    streamActief = false;
+  }
+
+  head?.stopSpeaking();
+
+  wachtendeSpraak = null;
+  knop.style.display = "none";
+}
+
+// Start een nieuwe Google TTS-stream.
+async function speelStream(spraak) {
+  if (!head || !spraak?.tekst?.trim()) return;
+
+  stopSpraak();
+
+  const huidigId = afspeelId;
 
   wachtendeSpraak = spraak;
 
   try {
-    head.stopSpeaking();
-
-    // Chrome kan automatisch afspelen blokkeren.
     if (head.audioCtx.state !== "running") {
       await Promise.race([
         head.audioCtx.resume(),
@@ -147,76 +223,170 @@ async function speelSpraak(spraak) {
 
     knop.style.display = "none";
 
-    const bytes = Uint8Array.from(
-      atob(spraak.audio),
-      c => c.charCodeAt(0)
-    );
+    const ws = new WebSocket(WS_URL);
 
-    const buffer = await head.audioCtx.decodeAudioData(bytes.buffer);
+    socket = ws;
+    ws.binaryType = "arraybuffer";
 
-    // Voorkom dat een ouder antwoord alsnog wordt afgespeeld.
-    if (huidigId !== afspeelId) return;
+    let streamGestart = false;
+    let volledigOntvangen = false;
 
-    const woorden = spraak.woorden || [];
+    // Verwerk berichten op volgorde.
+    let verwerking = Promise.resolve();
 
-    head.speakAudio({
-      audio: buffer,
-      words: woorden.map(w => w[0]),
-      wtimes: woorden.map(w => w[1]),
-      wdurations: woorden.map(w => w[2])
-    }, {
-      lipsyncLang: "nl"
-    });
+    function fout(error) {
+      if (huidigId !== afspeelId) return;
 
-    wachtendeSpraak = null;
+      console.error("Sam streaming:", error);
 
-  } catch (e) {
-    console.error("Sam kon de spraak niet afspelen:", e);
+      stopSpraak();
 
-    if (huidigId !== afspeelId) return;
-
-    if (head.audioCtx.state !== "running") {
-      knop.style.display = "block";
+      stuurEvent("sam-speech-error", {
+        spraak_id: spraak.spraak_id
+      });
     }
+
+    ws.onopen = () => {
+      if (huidigId !== afspeelId) return;
+
+      ws.send(JSON.stringify({
+        tekst: spraak.tekst
+      }));
+    };
+
+    ws.onmessage = event => {
+      verwerking = verwerking.then(async () => {
+        if (huidigId !== afspeelId) return;
+
+        if (typeof event.data === "string") {
+          const data = JSON.parse(event.data);
+
+          if (data.type === "start") {
+            await head.streamStart(
+              {
+                sampleRate: data.sample_rate || 24000,
+                lipsyncType: "visemes",
+                lipsyncLang: "nl",
+                waitForAudioChunks: true
+              },
+
+              // Audio begint daadwerkelijk af te spelen.
+              () => {
+                if (huidigId !== afspeelId) return;
+
+                stuurEvent("sam-speaking", {
+                  spraak_id: spraak.spraak_id
+                });
+              },
+
+              // Audio is volledig afgespeeld.
+              () => {
+                if (huidigId !== afspeelId) return;
+
+                wachtendeSpraak = null;
+
+                stuurEvent("sam-speech-ended", {
+                  spraak_id: spraak.spraak_id
+                });
+              }
+            );
+
+            if (huidigId !== afspeelId) return;
+
+            streamActief = true;
+            streamGestart = true;
+
+            return;
+          }
+
+          if (data.type === "end") {
+            volledigOntvangen = true;
+
+            if (streamGestart) {
+              head.streamNotifyEnd();
+            }
+
+            return;
+          }
+
+          if (data.type === "error") {
+            throw new Error(data.message);
+          }
+
+          return;
+        }
+
+        // Stuur PCM-audio rechtstreeks naar TalkingHead.
+        if (streamGestart) {
+          head.streamAudio({
+            audio: event.data
+          });
+        }
+
+      }).catch(fout);
+    };
+
+    ws.onerror = () => {
+      fout("WebSocket-verbinding mislukt.");
+    };
+
+    ws.onclose = () => {
+      verwerking.then(() => {
+        if (huidigId !== afspeelId) return;
+
+        if (socket === ws) socket = null;
+
+        if (!volledigOntvangen) {
+          fout("Audiostream onverwacht gesloten.");
+        }
+      });
+    };
+
+  } catch (error) {
+    console.error(error);
+
+    if (huidigId !== afspeelId) return;
+
+    stopSpraak();
+
+    stuurEvent("sam-speech-error", {
+      spraak_id: spraak.spraak_id
+    });
   }
 }
 
-// Geluid handmatig activeren wanneer de browser autoplay blokkeert.
+// Geluid activeren wanneer autoplay geblokkeerd wordt.
 knop.addEventListener("click", async () => {
   if (!head || !wachtendeSpraak) return;
 
-  try {
-    await head.audioCtx.resume();
+  const spraak = wachtendeSpraak;
 
-    if (head.audioCtx.state === "running") {
-      knop.style.display = "none";
-      await speelSpraak(wachtendeSpraak);
-    }
-  } catch (e) {
-    console.error(e);
+  await head.audioCtx.resume();
+
+  if (head.audioCtx.state === "running") {
+    knop.style.display = "none";
+    await speelStream(spraak);
   }
 });
 
-// Ontvang nieuwe antwoorden vanuit React.
-window.addEventListener("message", async (event) => {
+// Ontvang berichten vanuit React.
+window.addEventListener("message", async event => {
   if (
     event.origin !== location.origin ||
     event.source !== window.parent
   ) return;
 
   if (event.data?.type === "sam-stop") {
-    afspeelId++;
-    wachtendeSpraak = null;
-    knop.style.display = "none";
-
-    head?.stopSpeaking();
+    stopSpraak();
     return;
   }
 
-  if (event.data?.type !== "sam-speak") return;
-
-  await speelSpraak(event.data);
+  if (event.data?.type === "sam-stream") {
+    await speelStream(event.data);
+  }
 });
+
+window.addEventListener("pagehide", stopSpraak);
 
 </script>
 </body>

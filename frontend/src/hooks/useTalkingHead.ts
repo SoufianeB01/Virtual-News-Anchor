@@ -6,15 +6,21 @@ export function useTalkingHead() {
     const [ready, setReady] = useState(false);
 
     const speak = useCallback((message: Message) => {
-        if (!message.audio)
+        if (!message.tekst.trim())
             return;
 
         frame.current?.contentWindow?.postMessage({
-            type: 'sam-speak',
-            audio: message.audio,
-            woorden: message.woorden || []
+            type: 'sam-stream',
+            tekst: message.tekst,
+            spraak_id: message.spraak_id
         }, window.location.origin);
     }, []);
 
-    return { frame, ready, setReady, speak };
+    const stop = useCallback(() => {
+        frame.current?.contentWindow?.postMessage({
+            type: 'sam-stop'
+        }, window.location.origin);
+    }, []);
+
+    return { frame, ready, setReady, speak, stop };
 }

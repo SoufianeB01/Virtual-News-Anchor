@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <title>Sam - Streaming TTS test</title>
+</head>
+<body>
+    <h2>Google TTS streaming test</h2>
+
+    <textarea id="tekst" rows="6" cols="65">Hoi! Ik ben Sam, jouw digitale nieuwslezer. Samen ontdekken we wat er speelt in de wereld. Wil je meer weten over een nieuwsbericht? Stel me gerust een vraag.</textarea>
+
+    <br><br>
+
+    <button id="start">Start streaming</button>
+    <button id="stop">Stop</button>
+
+    <pre id="log"></pre>
+
+    <script>
+        let audioContext;
+        let socket;
+        let nextPlayTime = 0;
+        let sources = [];
+
+        function log(tekst) {
+            document.getElementById("log").textContent +=
+                tekst + "\n";
+        }
+
+        function stop() {
+            if (socket) {
+                socket.close();
+                socket = null;
+            }
+
+            for (const source of sources) {
+                try {
+                    source.stop();
+                } catch {}
+            }
+
+            sources = [];
+            nextPlayTime = 0;
+        }
+
+        document.getElementById("stop").onclick = stop;
+
+        document.getElementById("start").onclick = async () => {
+            stop();
+
+            document.getElementById("log").textContent = "";
+
+            if (!audioContext) {
+                audioContext = new AudioContext();
+            }
+
+            await audioContext.resume();
+
+            const startTime = performance.now();
+
+            let sampleRate = 24000;
+            let eersteFragment = true;
+            let fragmenten = 0;
+
+            const ws = new WebSocket(
+                "ws://localhost:8000/ws/speech"
+            );
+
+            socket = ws;
+            ws.binaryType = "arraybuffer";
+
+            ws.onopen = () => {
+                log("WebSocket verbonden.");
+
+                ws.send(JSON.stringify({
+                    tekst: document.getElementById("tekst").value
+                }));
+            };
+
+            ws.onmessage = (event) => {
+                if (socket !== ws) return;
+
+                if (typeof event.data === "string") {
+                    const data = JSON.parse(event.data);
+
+                    if (data.type === "start") {
+                        sampleRate = data.sample_rate;
+                        log("Audiostream gestart.");
+                    }
+
+                    if (data.type === "end") {
+                        log("Alle audio ontvangen.");
+                        log("Fragmenten: " + fragmenten);
+                        log(
+                            "Totale ontvangsttijd: " +
+                            ((performance.now() - startTime) / 1000)
+                                .toFixed(2) + " s"
+                        );
+                    }
+
+                    if (data.type === "error") {
+                        log("Fout: " + data.message);
+                    }
+
+                    return;
+                }
+
+                const pcm = new Int16Array(event.data);
+                if (!pcm.length) return;
+
+                fragmenten++;
+
+                const buffer = audioContext.createBuffer(
+                    1,
+                    pcm.length,
+                    sampleRate
+                );
+
+                const samples = buffer.getChannelData(0);
+
+                for (let i = 0; i < pcm.length; i++) {
+                    samples[i] = pcm[i] / 32768;
+                }
+
+                const source = audioContext.createBufferSource();
+                source.buffer = buffer;
+                source.connect(audioContext.destination);
+
+                if (eersteFragment) {
+                    log(
+                        "Eerste audiofragment: " +
+                        ((performance.now() - startTime) / 1000)
+                            .toFixed(2) + " s"
+                    );
+
+                    nextPlayTime = audioContext.currentTime + 0.15;
+                    eersteFragment = false;
+                }
+
+                if (nextPlayTime < audioContext.currentTime) {
+                    log("Audiobuffer tijdelijk leeg.");
+                    nextPlayTime = audioContext.currentTime + 0.05;
+                }
+
+                source.start(nextPlayTime);
+                nextPlayTime += buffer.duration;
+
+                sources.push(source);
+
+                source.onended = () => {
+                    sources = sources.filter(s => s !== source);
+                };
+            };
+
+            ws.onerror = () => {
+                log("WebSocket-fout.");
+            };
+
+            ws.onclose = () => {
+                if (socket === ws) {
+                    log("WebSocket gesloten.");
+                }
+            };
+        };
+    </script>
+</body>
+</html>
