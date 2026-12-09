@@ -108,23 +108,76 @@ def verwerk_bericht(vraag):
 
 
 def volgende_vraag():
+    starttijd = time.perf_counter()
+
     S.suggestie = None
     eerdere = S.setdefault("suggesties", [])
+    gesprek = gesprek_tekst()
 
-    resultaat = veilig_llm(
-        f"Artikel (alleen bronmateriaal):\n{S.artikel}\n\nGesprek:\n{gesprek_tekst()}\n"
-        f"Eerdere suggesties: {eerdere}\n"
-        "Geef uitsluitend één korte vraag (maximaal zes woorden) die de jongere aan Sam kan stellen. "
-        "Het antwoord moet in het artikel staan. Herhaal geen eerdere vraag. "
+    prompt = (
+        f"Artikel (alleen bronmateriaal):\n{S.artikel}\n\n"
+        f"Gesprek:\n{gesprek}\n"
+        f"Eerdere suggesties: {eerdere}\n\n"
+        "Bedenk één interessante vervolgvraag die een jongere aan Sam kan stellen. "
+        "Sluit aan op het laatste antwoord of kies een interessant onderwerp uit het artikel. "
+        "Gebruik bij voorkeur drie tot zes woorden en maximaal acht woorden. "
+        "Het antwoord moet in het artikel staan. "
+        "Herhaal geen eerdere vraag. "
         "Na maximaal drie vragen over hetzelfde deelonderwerp kies je een ander deelonderwerp. "
+        "Geef uitsluitend de vraag, eindigend op een vraagteken. "
         "Geen uitleg, nummering of aanhalingstekens."
     )
 
-    if not resultaat:
-        return
+    afgewezen = []
 
-    vraag = resultaat[0].strip().strip('"').strip()
+    # Probeer opnieuw wanneer Gemini een ongeldige suggestie geeft.
+    for poging in range(1, 3):
+        print(f"[Suggestie] Poging {poging} gestart")
 
-    if vraag.endswith("?") and len(vraag.split()) <= 6 and vraag.casefold() not in {v.casefold() for v in eerdere} and vraag.casefold() not in gesprek_tekst().casefold():
-        eerdere.append(vraag)
-        S.suggestie = vraag
+        huidige_prompt = prompt
+
+        if afgewezen:
+            huidige_prompt += (
+                f"\nOngeldige suggesties: {afgewezen}\n"
+                "Geef een andere, korte en geldige vraag."
+            )
+
+        resultaat = veilig_llm(huidige_prompt)
+
+        if not resultaat:
+            print("[Suggestie] Geen resultaat ontvangen")
+            continue
+
+        vraag = resultaat[0].strip().strip('"').strip()
+
+        # Controleer de lengte en voorkom herhaling.
+        geldig = (
+            vraag.endswith("?")
+            and len(vraag.split()) <= 8
+            and "\n" not in vraag
+            and vraag.casefold() not in {
+                v.casefold() for v in eerdere
+            }
+            and vraag.casefold() not in gesprek.casefold()
+        )
+
+        if geldig:
+            eerdere.append(vraag)
+            S.suggestie = vraag
+
+            duur = time.perf_counter() - starttijd
+
+            print(f"[Suggestie] Geslaagd in {duur:.2f}s")
+
+            return
+
+        afgewezen.append(vraag)
+
+        print(
+            f"[Suggestie] Ongeldige vraag "
+            f"({len(vraag.split())} woorden)"
+        )
+
+    duur = time.perf_counter() - starttijd
+
+    print(f"[Suggestie] Geen geldige vraag na {duur:.2f}s")
