@@ -294,17 +294,45 @@ function ArticleConversation({ link }: { link: string }) {
                 article?.titel ||
                 'Nieuwsartikel'
             }
+            date={article?.datum}
             onMenu={openMenu}
         />
 
+
         <div className="article-grid">
-            <DigitalHuman
-                message={last}
-                voiceEnabled={settings.stemAan}
-                onSpeechStart={handleSpeechStart}
-                onSpeechEnd={handleSpeechEnd}
-                onSpeechError={handleSpeechError}
-            />
+            <section className="sam-column">
+                <DigitalHuman
+                    message={last}
+                    voiceEnabled={settings.stemAan}
+                    onSpeechStart={handleSpeechStart}
+                    onSpeechEnd={handleSpeechEnd}
+                    onSpeechError={handleSpeechError}
+                />
+
+                <QuickActions
+                    question={question}
+                    source={
+                        link.startsWith('https://nos.nl/')
+                            ? link
+                            : '#'
+                    }
+                    disabled={
+                        loading ||
+                        !session ||
+                        session.fase !== 'gesprek'
+                    }
+                    onSend={send}
+                    onOpinion={() =>
+                        session && void run(
+                            () => startInteraction(
+                                session.session_id,
+                                settings
+                            ),
+                            'Ik wil graag mijn mening geven over dit artikel.'
+                        )
+                    }
+                />
+            </section>
 
             <section className="conversation">
                 <Chat
@@ -353,30 +381,6 @@ function ArticleConversation({ link }: { link: string }) {
                         </Button>
                     </div>
                 )}
-
-                <QuickActions
-                    question={question}
-                    source={
-                        link.startsWith('https://nos.nl/')
-                            ? link
-                            : '#'
-                    }
-                    disabled={
-                        loading ||
-                        !session ||
-                        session.fase !== 'gesprek'
-                    }
-                    onSend={send}
-                    onOpinion={() =>
-                        session && void run(
-                            () => startInteraction(
-                                session.session_id,
-                                settings
-                            ),
-                            'Ik wil graag mijn mening geven over dit artikel.'
-                        )
-                    }
-                />
 
                 <ChatInput
                     onSend={send}

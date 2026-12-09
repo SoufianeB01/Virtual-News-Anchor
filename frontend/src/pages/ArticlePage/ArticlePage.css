@@ -1,14 +1,56 @@
 .article-grid {
     display: grid;
-    grid-template-columns: minmax(240px,1fr) minmax(0,1.95fr);
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
     gap: 24px;
+    flex: 1;
+    min-height: 0;
+}
+
+.sam-column {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+    min-height: 0;
+}
+
+.sam-column .digital-human {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.sam-column .avatar-panel {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+}
+
+.sam-column .ai-label {
+    flex-shrink: 0;
+}
+
+.sam-column .quick-actions {
+    flex-shrink: 0;
+    margin-top: 0;
 }
 
 .conversation {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    height: clamp(480px,78vh,850px);
+    min-height: 0;
+    height: 100%;
+}
+
+.article-grid .chat {
+    min-height: 0;
+}
+
+.article-header {
+    flex-shrink: 0;
 }
 
 .error {
@@ -20,34 +62,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-}
-
-@media (max-width:760px) {
-    .article-grid {
-        grid-template-columns: 1fr;
-        gap: 12px;
-    }
-    .conversation {
-        height: auto;
-        min-height: 360px;
-    }
-    .conversation .chat {
-        max-height: 55vh;
-    }
-}
-
-.article-grid { flex: 1; min-height: 0; }
-.article-grid .conversation { height: 100%; min-height: 0; }
-.article-grid .chat { min-height: 0; }
-.article-grid .digital-human { display: flex; flex-direction: column; min-height: 0; }
-.article-grid .avatar-panel { flex: 1; height: auto; min-height: 0; }
-.article-grid .ai-label { flex-shrink: 0; }
-.article-header { flex-shrink: 0; }
-@media (max-width: 760px) {
-    .article-grid { flex: none; }
-    .article-grid .avatar-panel { flex: none; height: 250px; }
-    .article-grid .conversation { height: auto; }
-    .article-grid .chat { min-height: 180px; max-height: 45dvh; }
 }
 
 .quiz-options.chat-quiz {
@@ -87,4 +101,35 @@
     border: 1px solid #ffffff80;
     border-radius: 6px;
     font-weight: 600;
+}
+
+@media (max-width: 760px) {
+    .article-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+        flex: none;
+    }
+
+    .sam-column {
+        gap: 10px;
+    }
+
+    .sam-column .digital-human {
+        flex: none;
+    }
+
+    .sam-column .avatar-panel {
+        flex: none;
+        height: clamp(250px, 42vh, 360px);
+    }
+
+    .conversation {
+        height: auto;
+        min-height: 360px;
+    }
+
+    .article-grid .chat {
+        min-height: 180px;
+        max-height: 45dvh;
+    }
 }

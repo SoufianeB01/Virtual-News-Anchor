@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react';
-import { Button, IconButton, Popover } from '@mui/material';
-import { PlayArrow, InfoOutlined } from '@mui/icons-material';
+import { IconButton, Popover, Tooltip } from '@mui/material';
+import { PlayArrow, InfoOutlined, GraphicEq } from '@mui/icons-material';
 import { useTalkingHead } from '../../hooks/useTalkingHead';
 import type { Message } from '../../types/chat';
 import './DigitalHuman.css';
@@ -115,7 +115,7 @@ export default function DigitalHuman({
     ]);
 
     function replay() {
-        if (!message || !ready || !voiceEnabled)
+        if (!message || !ready || !voiceEnabled || speaking)
             return;
 
         activeSpeechId.current = message.spraak_id;
@@ -134,19 +134,40 @@ export default function DigitalHuman({
                     allow="autoplay"
                 />
 
-                <Button
-                    className="replay"
-                    startIcon={<PlayArrow />}
-                    disabled={
-                        !ready ||
-                        !message?.tekst ||
-                        !voiceEnabled ||
-                        speaking
-                    }
-                    onClick={replay}
-                >
-                    Luister opnieuw
-                </Button>
+                <div className="play-control">
+                    <Tooltip
+                        title={
+                            speaking
+                                ? 'Sam is aan het praten'
+                                : 'Luister opnieuw'
+                        }
+                        placement="top"
+                        arrow
+                    >
+                        <span>
+                            <IconButton
+                                className={`replay ${speaking ? 'playing' : ''}`}
+                                aria-label={
+                                    speaking
+                                        ? 'Sam is aan het praten'
+                                        : 'Luister opnieuw'
+                                }
+                                disabled={
+                                    !ready ||
+                                    !message?.tekst ||
+                                    !voiceEnabled ||
+                                    speaking
+                                }
+                                onClick={replay}
+                            >
+                                {speaking
+                                    ? <GraphicEq />
+                                    : <PlayArrow />
+                                }
+                            </IconButton>
+                        </span>
+                    </Tooltip>
+                </div>
             </div>
 
             <div className="ai-label">

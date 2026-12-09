@@ -120,7 +120,7 @@ def volgende_vraag():
         f"Eerdere suggesties: {eerdere}\n\n"
         "Bedenk één interessante vervolgvraag die een jongere aan Sam kan stellen. "
         "Sluit aan op het laatste antwoord of kies een interessant onderwerp uit het artikel. "
-        "Gebruik bij voorkeur drie tot zes woorden en maximaal acht woorden. "
+        "Gebruik bij voorkeur vijf tot tien woorden en maximaal vijftien woorden. "
         "Het antwoord moet in het artikel staan. "
         "Herhaal geen eerdere vraag. "
         "Na maximaal drie vragen over hetzelfde deelonderwerp kies je een ander deelonderwerp. "
@@ -153,7 +153,7 @@ def volgende_vraag():
         # Controleer de lengte en voorkom herhaling.
         geldig = (
             vraag.endswith("?")
-            and len(vraag.split()) <= 8
+            and len(vraag.split()) <= 15
             and "\n" not in vraag
             and vraag.casefold() not in {
                 v.casefold() for v in eerdere

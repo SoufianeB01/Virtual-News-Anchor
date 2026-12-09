@@ -141,6 +141,23 @@ function stuurEvent(type, data = {}) {
   }, location.origin);
 }
 
+// Speel een handgebaar af vanuit React.
+function speelGebaar(gebaar, duur = 2, spiegel = false) {
+  if (!head) return;
+
+  if (!Object.hasOwn(head.gestureTemplates, gebaar)) {
+    console.warn("[Sam] Onbekend gebaar:", gebaar);
+    return;
+  }
+
+  try {
+    head.playGesture(gebaar, duur, spiegel, 500);
+    console.log("[Sam] Gebaar:", gebaar);
+  } catch (error) {
+    console.error("[Sam] Gebaar mislukt:", error);
+  }
+}
+
 // Tijdelijk testpaneel voor emoties en handgebaren.
 function maakTestpaneel(head) {
   const paneel = document.createElement("div");
@@ -597,6 +614,11 @@ try {
 
   status.remove();
 
+  console.log(
+    "[Sam] Beschikbare gebaren:",
+    Object.keys(head.gestureTemplates)
+  );
+
   stuurEvent("sam-ready");
 
 } catch (error) {
@@ -806,6 +828,20 @@ window.addEventListener("message", async event => {
     event.origin !== location.origin ||
     event.source !== window.parent
   ) return;
+
+  if (event.data?.type === "sam-gesture") {
+    speelGebaar(
+      event.data.gebaar,
+      event.data.duur ?? 2,
+      event.data.spiegel ?? false
+    );
+    return;
+  }
+
+  if (event.data?.type === "sam-stop-gesture") {
+    head?.stopGesture(500);
+    return;
+  }
 
   if (event.data?.type === "sam-stop") {
     stopSpraak();
