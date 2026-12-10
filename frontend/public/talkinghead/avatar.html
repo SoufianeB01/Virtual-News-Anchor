@@ -424,6 +424,34 @@ function configureerHouding(head) {
     const gesloten = head.mtAvatar.eyesClosed?.applied ?? 0;
     return Math.max(0, value - gesloten);
   };
+
+  // TalkingHead rekent oogcontact uit alsof het hoofd iets naar achteren kantelt.
+  // Bij de rechte houding van Sam laat dat de ogen ~40% omlaag kijken: langs de kijker heen.
+  // Deze correctie trekt dat eraf. Kijkt Sam te hoog of te laag? Pas OOG_CORRECTIE aan.
+  head.mtLimits.eyesLookDown = value => Math.max(0, value - OOG_CORRECTIE);
+}
+
+// Hoeveel de ogen omhoog gecorrigeerd worden (0 = geen correctie, 0.4 = recht vooruit).
+const OOG_CORRECTIE = 0.4;
+
+// TalkingHead draait bij elke zin het lichaam en de ogen een willekeurig stukje weg.
+// Vervang dat door rustig recht naar voren kijken; oogcontact blijft gewoon aan.
+function kijkRechtNaarVoren(head) {
+  head.lookAtCamera = t => {
+    const oud = head.animQueue.findIndex(a => a.template.name === "lookat");
+
+    if (oud !== -1) head.animQueue.splice(oud, 1);
+
+    head.animQueue.push(head.animFactory({
+      name: "lookat",
+      dt: [750, t || 500],
+      vs: {
+        bodyRotateX: [0],
+        bodyRotateY: [0],
+        bodyRotateZ: [0]
+      }
+    }));
+  };
 }
 
 // Houd Sam recht naar de gebruiker gericht.
@@ -558,6 +586,7 @@ try {
   // Configureer de houding voordat de avatar wordt geladen.
   configureerHouding(head);
   configureerOogcontact(head);
+  kijkRechtNaarVoren(head);
 
   // Behoud de vrolijke expressie, maar gebruik de rustige neutrale animaties.
   const neutral = head.animMoods.neutral;
@@ -684,6 +713,77 @@ async function speelStream(spraak) {
     let streamGestart = false;
     let volledigOntvangen = false;
 
+    // "pcm" (Google) speelt direct af, "mp3" (Edge) pas als alles binnen is.
+    let formaat = "pcm";
+    const mp3Stukken = [];
+
+    async function startStream(sampleRate) {
+      await head.streamStart(
+        {
+          sampleRate,
+          lipsyncType: "visemes",
+          lipsyncLang: "nl",
+          waitForAudioChunks: true
+        },
+
+        // Audio begint daadwerkelijk af te spelen.
+        () => {
+          if (huidigId !== afspeelId) return;
+
+          stuurEvent("sam-speaking", {
+            spraak_id: spraak.spraak_id
+          });
+        },
+
+        // Audio is volledig afgespeeld.
+        () => {
+          if (huidigId !== afspeelId) return;
+
+          wachtendeSpraak = null;
+
+          stuurEvent("sam-speech-ended", {
+            spraak_id: spraak.spraak_id
+          });
+        }
+      );
+
+      if (huidigId !== afspeelId) return;
+
+      streamActief = true;
+      streamGestart = true;
+    }
+
+    // Zet de complete mp3 om naar PCM en stuur die door dezelfde stream.
+    async function speelMp3() {
+      const totaal = mp3Stukken.reduce((som, stuk) => som + stuk.byteLength, 0);
+      const bytes = new Uint8Array(totaal);
+      let positie = 0;
+
+      for (const stuk of mp3Stukken) {
+        bytes.set(new Uint8Array(stuk), positie);
+        positie += stuk.byteLength;
+      }
+
+      const buffer = await head.audioCtx.decodeAudioData(bytes.buffer);
+
+      if (huidigId !== afspeelId) return;
+
+      const kanaal = buffer.getChannelData(0);
+      const pcm = new Int16Array(kanaal.length);
+
+      for (let i = 0; i < kanaal.length; i++) {
+        const s = Math.max(-1, Math.min(1, kanaal[i]));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+
+      await startStream(buffer.sampleRate);
+
+      if (!streamGestart) return;
+
+      head.streamAudio({ audio: pcm.buffer });
+      head.streamNotifyEnd();
+    }
+
     // Verwerk berichten op volgorde.
     let verwerking = Promise.resolve();
 
@@ -715,39 +815,11 @@ async function speelStream(spraak) {
           const data = JSON.parse(event.data);
 
           if (data.type === "start") {
-            await head.streamStart(
-              {
-                sampleRate: data.sample_rate || 24000,
-                lipsyncType: "visemes",
-                lipsyncLang: "nl",
-                waitForAudioChunks: true
-              },
+            formaat = data.format || "pcm";
 
-              // Audio begint daadwerkelijk af te spelen.
-              () => {
-                if (huidigId !== afspeelId) return;
-
-                stuurEvent("sam-speaking", {
-                  spraak_id: spraak.spraak_id
-                });
-              },
-
-              // Audio is volledig afgespeeld.
-              () => {
-                if (huidigId !== afspeelId) return;
-
-                wachtendeSpraak = null;
-
-                stuurEvent("sam-speech-ended", {
-                  spraak_id: spraak.spraak_id
-                });
-              }
-            );
-
-            if (huidigId !== afspeelId) return;
-
-            streamActief = true;
-            streamGestart = true;
+            if (formaat === "pcm") {
+              await startStream(data.sample_rate || 24000);
+            }
 
             return;
           }
@@ -755,7 +827,9 @@ async function speelStream(spraak) {
           if (data.type === "end") {
             volledigOntvangen = true;
 
-            if (streamGestart) {
+            if (formaat === "mp3") {
+              await speelMp3();
+            } else if (streamGestart) {
               head.streamNotifyEnd();
             }
 
@@ -766,6 +840,11 @@ async function speelStream(spraak) {
             throw new Error(data.message);
           }
 
+          return;
+        }
+
+        if (formaat === "mp3") {
+          mp3Stukken.push(event.data);
           return;
         }
 
