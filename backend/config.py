@@ -33,8 +33,8 @@ TEMPO = {"Langzaam": "-15%", "Normaal": "-5%", "Snel": "+10%"}
 # Welke stem Sam gebruikt. Zet er een # voor om te wisselen.
 # "google": Google Cloud TTS (mooiste stem, Google-login nodig)
 # "edge":   Microsoft Edge-stem (gratis, geen login nodig, handig voor testen)
-# TTS = "google"
-TTS = "edge"
+TTS = "google"
+# TTS = "edge"
 
 EDGE_STEM = STEMMEN["Maarten"]
 
